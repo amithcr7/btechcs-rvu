@@ -120,6 +120,8 @@ res = await req("/api/content");
 const c2 = await res.json();
 check("12 videos, 2 per subject", c2.videos.length===12 && SUBJECTS.every((s:any)=>c2.videos.filter((v:any)=>v.subjectId===s.id).length===2));
 check("video ids valid format", c2.videos.every((v:any)=>/^[A-Za-z0-9_-]{11}$/.test(v.youtubeId)));
+const clientJs = await Bun.file(new URL("../client/app.js", import.meta.url)).text();
+check("videos play in-page via nocookie embed, no YouTube navigation", clientJs.includes("youtube-nocookie.com/embed/") && clientJs.includes("video-facade") && !clientJs.includes("youtube.com/watch"));
 check("formulas present", c2.formulas.length>=12);
 check("coding 12 challenges, checks not leaked", c2.coding.length===12 && c2.coding.every((c:any)=>c.checks===undefined));
 res = await req("/api/notes.pdf");

@@ -53,3 +53,10 @@ textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;fo
 .tutor-head button{background:none;border:none;color:var(--text);font-size:18px;cursor:pointer}
 .tutor-log{max-height:300px;overflow:auto;margin:10px 0}
 .tutor-chip{font-size:13px;padding:8px 10px}
+
+.video-wrap{position:relative;width:100%;max-width:720px;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:0 0 12px}
+.video-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video-facade{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:#000;cursor:pointer;color:#fff}
+.video-facade img{width:100%;height:100%;object-fit:cover;display:block;opacity:.9}
+.video-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);width:68px;height:48px;border-radius:12px;background:rgba(220,38,38,.95);display:flex;align-items:center;justify-content:center;font-size:24px}
+.video-hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-weight:700;text-shadow:0 1px 4px #000}

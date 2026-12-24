@@ -8,6 +8,17 @@ async function api(path, opts = {}) {
   return data;
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+function videoEmbed(v){
+  return `<div class="video-wrap"><button type="button" class="video-facade" data-youtube-id="${esc(v.youtubeId)}" data-title="${esc(v.title)}" aria-label="Play ${esc(v.title)} here"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${esc(v.youtubeId)}/hqdefault.jpg"><span class="video-play" aria-hidden="true">▶</span><span class="video-hint">Tap to play here</span></button></div>`;
+}
+document.addEventListener("click",(e)=>{
+  const btn=e.target.closest(".video-facade"); if(!btn) return;
+  const id=btn.dataset.youtubeId||"";
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+  const wrap=btn.closest(".video-wrap"); if(!wrap) return;
+  wrap.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" title="${esc(btn.dataset.title||"Video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+});
+
 
 const drawer = document.getElementById("drawer"), scrim = document.getElementById("scrim");
 function openDrawer(v) { drawer.classList.toggle("open", v); scrim.hidden = !v; }
@@ -163,7 +174,7 @@ function lessonView(id) {
   <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
   <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
   <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
-  <h2>🎬 Watch Reference</h2>${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0"><b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p><a class="btn secondary" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${v.youtubeId}">▶ Watch on YouTube</a></div>`).join("")}
+  <h2>🎬 Watch Reference</h2><p class="muted">Tap a video — it plays here on this page.</p>${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0">${videoEmbed(v)}<b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p></div>`).join("")}
   <h2>🛠️ Hands-On Practice</h2>
   ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
   <h2>❓ Check Your Understanding</h2>
@@ -313,11 +324,11 @@ function profileView() {
 
 
 function videosView(){
-  app.innerHTML=`<h1>🎬 Video References</h1><p class="muted">Free YouTube videos, 2 per subject. Read Watch-for first, then watch with notebook.</p>
+  app.innerHTML=`<h1>🎬 Video References</h1><p class="muted">Free videos, 2 per subject. Tap to play here on this page — no need to leave. Read Watch-for first, then watch with notebook.</p>
   <input id="vq" placeholder="Search video or subject"><div id="vlist"></div>`;
   const draw=()=>{const t=document.getElementById("vq").value.toLowerCase();
    document.getElementById("vlist").innerHTML=(CONTENT.videos||[]).filter(v=>!t||(v.title+v.channel+v.module+(CONTENT.subjects.find(s=>s.id===v.subjectId)?.name||"")).toLowerCase().includes(t))
-   .map(v=>{const s=CONTENT.subjects.find(x=>x.id===v.subjectId);return `<div class="card" style="margin:12px 0"><img alt="" style="width:100%;max-width:480px;border-radius:12px" src="https://i.ytimg.com/vi/${v.youtubeId}/hqdefault.jpg"><h3>${s?s.icon:""} ${esc(v.title)}</h3><p class="muted">${esc(s?.name||"")} · ${esc(v.module)} · ${esc(v.channel)}</p><p><b>Watch for:</b> ${esc(v.watchFor.replace(/^Watch for: /,""))}</p><a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${v.youtubeId}">▶ Watch Free</a></div>`}).join("")||"<p>No video found.</p>"};
+   .map(v=>{const s=CONTENT.subjects.find(x=>x.id===v.subjectId);return `<div class="card" style="margin:12px 0">${videoEmbed(v)}<h3>${s?s.icon:""} ${esc(v.title)}</h3><p class="muted">${esc(s?.name||"")} · ${esc(v.module)} · ${esc(v.channel)}</p><p><b>Watch for:</b> ${esc(v.watchFor.replace(/^Watch for: /,""))}</p></div>`}).join("")||"<p>No video found.</p>"};
   document.getElementById("vq").oninput=draw;draw();
 }
 function mockView(){
