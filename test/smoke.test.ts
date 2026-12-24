@@ -1,0 +1,118 @@
+process.env.PBKDF2_ITERATIONS = "1000"; // fast hashing in tests only
+import { connectTestDb } from "../server/src/db";
+import { createApp, SUBJECTS } from "../server/src/app";
+
+let passed = 0, failed = 0;
+function check(name: string, cond: boolean, extra = "") {
+  if (cond) { passed++; console.log(`ok - ${name}`); }
+  else { failed++; console.log(`FAIL - ${name} ${extra}`); }
+}
+
+const db = await connectTestDb();
+const handle = createApp(db);
+const req = (path: string, opts: any = {}, cookie = "") =>
+  handle(new Request(`http://test${path}`, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  }));
+const cookieOf = (res: Response) => (res.headers.get("set-cookie") || "").split(";")[0];
+
+// Content coverage
+check("6 subjects", SUBJECTS.length === 6, `got ${SUBJECTS.length}`);
+check("30 modules", SUBJECTS.every((s: any) => s.modules.length === 5));
+check("every module has summary/example/concepts/worked/practice/questions",
+  SUBJECTS.every((s: any) => s.modules.every((m: any) =>
+    m.summary && m.example && m.concepts.length >= 4 && m.worked.steps.length >= 3 &&
+    m.practice.length >= 3 && m.questions.length >= 3)));
+check("every subject has 8 quiz + 8 flashcards + labs",
+  SUBJECTS.every((s: any) => s.quiz.length === 8 && s.flashcards.length === 8 && s.labs.length >= 5));
+check("quiz answers valid", SUBJECTS.every((s: any) => s.quiz.every((q: any) =>
+  q.options.length === 4 && q.answer >= 0 && q.answer <= 3)));
+
+// Health + content API (answers stripped)
+let res = await req("/healthz");
+check("health ok", res.status === 200 && (await res.json()).ok === true);
+res = await req("/api/content");
+const content = await res.json();
+check("content API subjects", content.subjects.length === 6);
+check("quiz answers not leaked", content.subjects.every((s: any) => s.quiz.every((q: any) => q.answer === undefined)));
+
+// Register user A
+res = await req("/api/auth/register", { body: { name: "Test One", email: "one@example.com", password: "password123", paceHours: 2 } });
+const regA = await res.json();
+const cookieA = cookieOf(res);
+check("register A", res.status === 201 && !!cookieA, JSON.stringify(regA));
+check("recovery code issued", /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(regA.recoveryCode || ""));
+res = await req("/api/auth/register", { body: { name: "Dup", email: "one@example.com", password: "password123" } });
+check("duplicate email rejected", res.status === 409);
+
+// Wrong password + login
+res = await req("/api/auth/login", { body: { email: "one@example.com", password: "wrong-password" } });
+check("wrong password rejected", res.status === 401);
+res = await req("/api/auth/login", { body: { email: "one@example.com", password: "password123" } });
+check("login A", res.status === 200 && !!cookieOf(res));
+
+// Lockout after 5 fails (separate email)
+for (let i = 0; i < 5; i++)
+  await req("/api/auth/login", { body: { email: "lock@example.com", password: "nope-nope" } });
+res = await req("/api/auth/login", { body: { email: "lock@example.com", password: "nope-nope" } });
+check("login lockout after 5 fails", res.status === 429, `got ${res.status}`);
+
+// Progress + sequential unlock
+const ds = SUBJECTS.find((s: any) => s.id === "data-structures");
+res = await req("/api/progress", { body: { lessonId: ds.modules[1].id, done: true } }, cookieA);
+check("locked module rejected", res.status === 403, `got ${res.status}`);
+res = await req("/api/progress", { body: { lessonId: ds.modules[0].id, done: true } }, cookieA);
+let state = await res.json();
+check("complete module 1 + XP", state.progress[ds.modules[0].id] === true && state.xp >= 50, JSON.stringify(state.xp));
+res = await req("/api/progress", { body: { lessonId: ds.modules[1].id, done: true } }, cookieA);
+check("module 2 unlocked after module 1", res.status === 200);
+
+// Quiz scoring (all correct)
+const answers = ds.quiz.map((q: any) => q.answer);
+res = await req("/api/quiz", { body: { subjectId: "data-structures", answers } }, cookieA);
+const quiz = await res.json();
+check("quiz all-correct score", quiz.score === 8 && quiz.total === 8, JSON.stringify(quiz.score));
+
+// Daily challenge
+res = await req("/api/daily", { body: { answers: [{ subjectId: "dbms", qIndex: 0, choice: SUBJECTS.find((s: any) => s.id === "dbms").quiz[0].answer }] } }, cookieA);
+const daily = await res.json();
+check("daily challenge scored", daily.correct === 1 && !!daily.dailyDone);
+
+// Two-user isolation
+res = await req("/api/auth/register", { body: { name: "Test Two", email: "two@example.com", password: "password456", paceHours: 1 } });
+const cookieB = cookieOf(res);
+res = await req("/api/me", {}, cookieB);
+const stateB = await res.json();
+check("user B progress isolated (empty)", Object.keys(stateB.progress).length === 0 && stateB.xp === 0);
+check("user B pace saved", stateB.user.paceHours === 1);
+res = await req("/api/me", {}, cookieA);
+const stateA = await res.json();
+check("user A progress kept", stateA.progress[ds.modules[0].id] === true && stateA.xp > 0);
+
+// Settings
+res = await req("/api/settings", { body: { paceHours: 3 } }, cookieB);
+check("settings pace update", (await res.json()).user.paceHours === 3);
+
+// Recovery-code reset
+res = await req("/api/auth/reset", { body: { email: "one@example.com", recoveryCode: "AAAA-AAAA-AAAA", newPassword: "newpassword123" } });
+check("wrong recovery code rejected", res.status === 401);
+res = await req("/api/auth/reset", { body: { email: "one@example.com", recoveryCode: regA.recoveryCode, newPassword: "newpassword123" } });
+const reset = await res.json();
+check("recovery reset works + new code", res.status === 200 && !!reset.recoveryCode && reset.recoveryCode !== regA.recoveryCode);
+res = await req("/api/me", {}, cookieA);
+check("old session invalidated after reset", res.status === 401);
+res = await req("/api/auth/login", { body: { email: "one@example.com", password: "newpassword123" } });
+check("login with new password", res.status === 200);
+res = await req("/api/auth/reset", { body: { email: "one@example.com", recoveryCode: regA.recoveryCode, newPassword: "another12345" } });
+check("old recovery code single-use", res.status === 401);
+
+// Logout
+const cookieA2 = cookieOf(await req("/api/auth/login", { body: { email: "one@example.com", password: "newpassword123" } }));
+await req("/api/auth/logout", { body: {} }, cookieA2);
+res = await req("/api/me", {}, cookieA2);
+check("logout invalidates session", res.status === 401);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

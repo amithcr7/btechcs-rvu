@@ -1,0 +1,112 @@
+import pg from "pg";
+
+export interface Db {
+  query<T = any>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+const MIGRATION_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  recovery_code_hash TEXT,
+  pace_hours INTEGER NOT NULL DEFAULT 3,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email_hash TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS reset_attempts (
+  email_hash TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lesson_progress (
+  user_id INTEGER NOT NULL,
+  lesson_id TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, lesson_id)
+);
+CREATE TABLE IF NOT EXISTS quiz_results (
+  user_id INTEGER NOT NULL,
+  subject_id TEXT NOT NULL,
+  best_score INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, subject_id)
+);
+CREATE TABLE IF NOT EXISTS xp_events (
+  user_id INTEGER NOT NULL,
+  event_key TEXT NOT NULL,
+  xp INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, event_key)
+);
+CREATE TABLE IF NOT EXISTS daily_challenges (
+  user_id INTEGER NOT NULL,
+  challenge_date TEXT NOT NULL,
+  correct INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 5,
+  completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, challenge_date)
+);
+CREATE TABLE IF NOT EXISTS activity_days (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
+`;
+
+export async function migrate(db: Db): Promise<void> {
+  for (const statement of MIGRATION_SQL.split(/;\s*\n/)) {
+    const trimmed = statement.trim();
+    if (trimmed) await db.query(trimmed);
+  }
+}
+
+/** Production database: Neon (or any Postgres) via DATABASE_URL. */
+export function connectDb(databaseUrl: string): { db: Db; pool: pg.Pool } {
+  const pool = new pg.Pool({
+    connectionString: databaseUrl,
+    ssl: /neon\.tech|render\.com|amazonaws\.com|supabase\.co/.test(databaseUrl)
+      ? { rejectUnauthorized: false }
+      : undefined,
+    max: 5,
+  });
+  const db: Db = {
+    async query(sql, params = []) {
+      const res = await pool.query(sql, params as any[]);
+      return { rows: res.rows };
+    },
+  };
+  return { db, pool };
+}
+
+/** Test-only in-memory Postgres (PGlite). Never used in production. */
+export async function connectTestDb(): Promise<Db> {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const lite = new PGlite();
+  const db: Db = {
+    async query(sql, params = []) {
+      const res: any = await lite.query(sql, params as any[]);
+      return { rows: res.rows };
+    },
+  };
+  await migrate(db);
+  return db;
+}

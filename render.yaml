@@ -1,0 +1,20 @@
+# Render Blueprint — BTech Hons RVU (second free service).
+# Database: NEW Neon free Postgres project (separate from SOCShield).
+# Set DATABASE_URL in the Render dashboard (paste it yourself, never in chat/repo).
+# NOTE: free instance-hours (750/month) are SHARED with socshield-academy.
+# Do NOT add a keep-alive ping to both sites.
+services:
+  - type: web
+    name: btechcs-rvu
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: NODE_ENV
+        value: production

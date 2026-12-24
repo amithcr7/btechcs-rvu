@@ -1,0 +1,337 @@
+const app = document.getElementById("app");
+let CONTENT = null, ME = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
+  return data;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+
+const drawer = document.getElementById("drawer"), scrim = document.getElementById("scrim");
+function openDrawer(v) { drawer.classList.toggle("open", v); scrim.hidden = !v; }
+document.getElementById("menuBtn").onclick = () => openDrawer(true);
+document.getElementById("drawerClose").onclick = () => openDrawer(false);
+scrim.onclick = () => openDrawer(false);
+drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDrawer(false); });
+
+function renderDrawer() {
+  const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
+    `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
+    `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
+    `<h3>Subjects</h3>`,
+    ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
+  document.getElementById("drawerLinks").innerHTML = links.join("");
+  const stats = document.getElementById("topStats");
+  stats.textContent = ME ? `⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak` : "";
+}
+function level(xp) { return Math.floor(xp / 500) + 1; }
+function subjectProgress(s) {
+  const done = s.modules.filter((m) => ME?.progress?.[m.id]).length;
+  return { done, total: s.modules.length, pct: Math.round((done / s.modules.length) * 100) };
+}
+function badges() {
+  const doneCount = Object.values(ME?.progress || {}).filter(Boolean).length;
+  const quizBest = Object.values(ME?.quizzes || {});
+  const subjectDone = CONTENT.subjects.filter((s) => subjectProgress(s).done === s.modules.length).length;
+  return [
+    ["🌱", "First Step", "Finish 1 lesson", doneCount >= 1],
+    ["📚", "Bookworm", "Finish 5 lessons", doneCount >= 5],
+    ["🚀", "Halfway Hero", "Finish 15 lessons", doneCount >= 15],
+    ["🏆", "Course Champion", "Finish all 30 lessons", doneCount >= 30],
+    ["🎯", "Subject Master", "Finish 1 full subject", subjectDone >= 1],
+    ["🧠", "Quiz Star", "Score 80%+ in any quiz", quizBest.some((q) => q.total && q.best / q.total >= 0.8)],
+    ["👑", "Quiz King/Queen", "Score 80%+ in all 6 quizzes", quizBest.length >= 6 && quizBest.every((q) => q.best / q.total >= 0.8)],
+    ["🔥", "7-Day Streak", "Study 7 days in a row", (ME?.streak || 0) >= 7],
+    ["⭐", "XP Hunter", "Earn 1000 XP", (ME?.xp || 0) >= 1000],
+  ];
+}
+
+function authView(mode = "login") {
+  const isReg = mode === "register";
+  app.innerHTML = `
+  <section class="hero"><h1>🎓 BTech Hons RVU</h1>
+  <p><b>RV University B.Tech. (Hons.) CSE — Semester II Study Website</b></p>
+  <p>Simple-English lessons for all 6 main subjects. Learn step by step, earn XP and badges.</p>
+  <p><span class="pill">CIE 70 (min 28)</span><span class="pill">SEE 30 (min 12)</span><span class="pill">Pass 40</span></p></section>
+  <div class="grid">${CONTENT.subjects.map((s) => `<div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3><p class="muted">${s.code} · ${s.credits} credits · 5 modules</p><p>${esc(s.overview)}</p></div>`).join("")}</div>
+  <div class="card" style="max-width:520px;margin:22px auto">
+    <h2>${isReg ? "Create account" : mode === "reset" ? "Forgot password" : "Login"}</h2>
+    <div id="authMsg"></div>
+    <form id="authForm">
+      ${isReg ? `<label>Your name</label><input name="name" placeholder="Enter your full name" required>` : ""}
+      <label>Email</label><input name="email" type="email" placeholder="you@example.com" required>
+      ${mode === "reset" ? `<label>Recovery code</label><input name="recoveryCode" placeholder="XXXX-XXXX-XXXX" required>` : ""}
+      <label>${mode === "reset" ? "New password" : "Password"}</label>
+      <input name="password" type="password" placeholder="Minimum 8 characters" required>
+      ${isReg ? `<label>Study pace</label><select name="paceHours"><option value="1">1 hour a day</option><option value="2">2 hours a day</option><option value="3" selected>3+ hours a day</option></select>` : ""}
+      <button class="btn" style="width:100%">${isReg ? "Register & Start" : mode === "reset" ? "Reset Password" : "Login"}</button>
+    </form>
+    <p class="muted">${isReg ? `Already have account? <a href="#/login">Login</a>` : `New here? <a href="#/register">Create account</a> · <a href="#/reset">Forgot password?</a>`}</p>
+  </div>`;
+  document.getElementById("authForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    const msg = document.getElementById("authMsg");
+    try {
+      if (mode === "reset") {
+        const r = await post("/api/auth/reset", { email: fd.email, recoveryCode: fd.recoveryCode, newPassword: fd.password });
+        msg.innerHTML = `<div class="success">Password changed ✅<br>Your <b>new recovery code</b> is <code>${esc(r.recoveryCode)}</code><br>Save it safely. Now <a href="#/login">login</a>.</div>`;
+        return;
+      }
+      const r = await post(isReg ? "/api/auth/register" : "/api/auth/login", fd);
+      if (isReg && r.recoveryCode) {
+        sessionStorage.setItem("recoveryCode", r.recoveryCode);
+      }
+      await loadMe(); location.hash = "#/"; route();
+    } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+  };
+}
+
+function homeView() {
+  const code = sessionStorage.getItem("recoveryCode");
+  if (code) sessionStorage.removeItem("recoveryCode");
+  const totalDone = CONTENT.subjects.reduce((a, s) => a + subjectProgress(s).done, 0);
+  const next = CONTENT.subjects.flatMap((s) => s.modules.map((m, i) => ({ s, m, i })))
+    .find(({ s, m, i }) => !ME.progress[m.id] && (i === 0 || ME.progress[s.modules[i - 1].id]));
+  app.innerHTML = `
+  ${code ? `<div class="success"><b>Save your recovery code:</b> <code>${esc(code)}</code><br>If you forget your password, this code resets it. We cannot show it again. <button class="btn secondary" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(code)}')">Copy</button></div>` : ""}
+  <section class="hero"><h1>Hello, ${esc(ME.user.name)} 👋</h1>
+  <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak · ${totalDone}/30 lessons done</p>
+  <div class="bar"><div style="width:${Math.round(totalDone / 30 * 100)}%"></div></div>
+  ${next ? `<a class="btn" href="#/lesson/${next.m.id}">▶ Continue: ${esc(next.s.name)} — ${esc(next.m.title)}</a>` : `<p>🎉 All lessons finished. Great work!</p>`}
+  <a class="btn secondary" href="#/daily">⚡ Daily Challenge ${ME.dailyDone ? "(done today ✅)" : ""}</a>
+  <a class="btn secondary" href="#/plan">🗓️ Study Plan</a></section>
+  <h2>Your Subjects</h2>
+  <div class="grid">${CONTENT.subjects.map((s) => { const p = subjectProgress(s); const q = ME.quizzes[s.id]; return `
+    <div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3>
+    <p class="muted">${s.code} · ${s.credits} credits · L-T-P ${s.ltp}</p><p>${esc(s.overview)}</p>
+    <div class="bar"><div style="width:${p.pct}%"></div></div>
+    <p class="muted">${p.done}/${p.total} modules ${q ? `· Quiz best ${q.best}/${q.total}` : ""}</p>
+    <a class="btn" href="#/subject/${s.id}">Open Subject</a>
+    <a class="btn secondary" href="#/quiz/${s.id}">Quiz</a>
+    <a class="btn secondary" href="#/flashcards/${s.id}">Flashcards</a></div>`; }).join("")}
+  </div>
+  <h2 style="margin-top:28px">Alternate / Shared Courses</h2>
+  <div class="grid">${CONTENT.alternateCourses.map((c) => `<div class="card"><h3>${esc(c.name)}</h3><p class="muted">${c.code} · ${c.credits} credits</p><p>${esc(c.note)}</p></div>`).join("")}</div>`;
+}
+
+function subjectView(id) {
+  const s = CONTENT.subjects.find((x) => x.id === id);
+  if (!s) return notFound();
+  app.innerHTML = `<p><a href="#/">← Home</a></p>
+  <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
+  <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p><p>${esc(s.overview)}</p>
+  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a></section>
+  <h2>Modules (unlock in order)</h2>
+  ${s.modules.map((m, i) => {
+    const done = !!ME.progress[m.id];
+    const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
+    return `<div class="module-row ${locked ? "locked" : ""}"><div style="font-size:24px">${done ? "✅" : locked ? "🔒" : "▶️"}</div>
+    <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${locked ? "Finish previous module to unlock" : done ? "Completed" : "Ready to learn"}</span></div>
+    ${locked ? "" : `<a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a>`}</div>`;
+  }).join("")}
+  <h2>Lab Programs / Practicals</h2>
+  <div class="card"><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>`;
+}
+
+function lessonView(id) {
+  let found = null;
+  for (const s of CONTENT.subjects) s.modules.forEach((m, i) => { if (m.id === id) found = { s, m, i }; });
+  if (!found) return notFound();
+  const { s, m, i } = found;
+  const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
+  if (locked) { app.innerHTML = `<div class="card"><h2>🔒 Locked</h2><p>Finish Module ${i} first. Modules unlock in order.</p><a class="btn" href="#/subject/${s.id}">Back to ${esc(s.name)}</a></div>`; return; }
+  const done = !!ME.progress[m.id];
+  const next = s.modules[i + 1];
+  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p>
+  <h1>${s.icon} Module ${i + 1}: ${esc(m.title)}</h1>
+  <p><span class="pill">${m.hours} hours</span><span class="pill">${done ? "✅ Completed" : "Not completed yet"}</span></p>
+  <div class="card"><h3>📌 In Simple Words</h3><p>${esc(m.summary)}</p>
+  <h3>🌍 Real-Life Example</h3><p>${esc(m.example)}</p></div>
+  <h2>Key Concepts</h2>
+  ${m.concepts.map((c) => `<div class="concept"><b>${esc(c.term)}</b><br>${esc(c.simple)}</div>`).join("")}
+  <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
+  <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+  <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
+  <h2>🛠️ Hands-On Practice</h2>
+  ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
+  <h2>❓ Check Your Understanding</h2>
+  ${m.questions.map((q) => `<details><summary>${esc(q.q)}</summary><p class="muted">Hint: ${esc(q.hint)}</p><p><b>Answer:</b> ${esc(q.a)}</p></details>`).join("")}
+  <div id="lessonMsg"></div>
+  <button class="btn good" id="completeBtn">${done ? "✅ Completed (tap to undo)" : "Mark Complete (+50 XP)"}</button>
+  ${next ? `<a class="btn secondary" href="#/lesson/${next.id}">Next Module →</a>` : `<a class="btn secondary" href="#/quiz/${s.id}">Take Subject Quiz →</a>`}`;
+  document.getElementById("completeBtn").onclick = async () => {
+    try { ME = { ...ME, ...(await post("/api/progress", { lessonId: m.id, done: !done })) }; renderDrawer(); route(); }
+    catch (e) { document.getElementById("lessonMsg").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  };
+}
+
+function planView() {
+  const pace = CONTENT.studyPlan.paces.find((p) => p.hours === ME.user.paceHours) || CONTENT.studyPlan.paces[2];
+  app.innerHTML = `<h1>🗓️ 14-Week Study Plan</h1>
+  <div class="card"><h3>Your pace: ${esc(pace.label)}</h3><p>${esc(pace.split)}</p>
+  <p>${CONTENT.studyPlan.paces.map((p) => `<button class="btn ${p.hours === ME.user.paceHours ? "" : "secondary"}" data-pace="${p.hours}">${p.label}</button>`).join("")}</p>
+  <p class="muted">Priority: Data Structures and DBMS first (4 credits each). Revise every Sunday. Daily challenge keeps your streak.</p></div>
+  ${CONTENT.studyPlan.weeks.map((w) => `<div class="card" style="margin:12px 0"><h3>Week ${w.week}: ${esc(w.focus)}</h3><ul>${w.tasks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`).join("")}`;
+  app.querySelectorAll("[data-pace]").forEach((b) => b.onclick = async () => {
+    ME = { ...ME, ...(await post("/api/settings", { paceHours: Number(b.dataset.pace) })) }; route();
+  });
+}
+
+function quizView(id) {
+  const s = CONTENT.subjects.find((x) => x.id === id);
+  if (!s) return notFound();
+  const answers = new Array(s.quiz.length).fill(null);
+  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>📝 ${esc(s.name)} Quiz</h1>
+  <p class="muted">${s.quiz.length} questions. Best score is saved. +10 XP for every new best-score point.</p><div id="quizBox"></div>
+  <button class="btn" id="submitQuiz">Submit Quiz</button><div id="quizMsg"></div>`;
+  const box = document.getElementById("quizBox");
+  function draw(results) {
+    box.innerHTML = s.quiz.map((q, qi) => `<div class="card" style="margin:12px 0"><b>Q${qi + 1}. ${esc(q.q)}</b>
+      ${q.options.map((o, oi) => `<button class="option ${answers[qi] === oi ? "selected" : ""} ${results ? (results[qi].answer === oi ? "correct" : answers[qi] === oi ? "wrong" : "") : ""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+      ${results ? `<p>${results[qi].correct ? "✅ Correct" : "❌ Wrong"} — ${esc(results[qi].explain)}</p>` : ""}</div>`).join("");
+    box.querySelectorAll(".option").forEach((b) => b.onclick = () => { if (!results) { answers[+b.dataset.q] = +b.dataset.o; draw(); } });
+  }
+  draw();
+  document.getElementById("submitQuiz").onclick = async () => {
+    if (answers.includes(null)) { document.getElementById("quizMsg").innerHTML = `<div class="error">Please answer all questions first.</div>`; return; }
+    try {
+      const r = await post("/api/quiz", { subjectId: s.id, answers });
+      ME = { ...ME, ...r }; renderDrawer(); draw(r.results);
+      document.getElementById("quizMsg").innerHTML = `<div class="success">Score: <b>${r.score}/${r.total}</b> ${r.score / r.total >= 0.8 ? "🎉 80%+ — great!" : "— revise the wrong ones and try again."}</div>`;
+    } catch (e) { document.getElementById("quizMsg").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  };
+}
+
+function flashcardsView(id) {
+  const s = CONTENT.subjects.find((x) => x.id === id);
+  if (!s) return notFound();
+  let idx = 0, flipped = false;
+  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>🃏 ${esc(s.name)} Flashcards</h1>
+  <p class="muted">Tap card to flip. Say the answer in your mind first.</p><div id="fc"></div>
+  <button class="btn secondary" id="fcPrev">← Previous</button><button class="btn" id="fcNext">Next →</button>
+  <button class="btn secondary" id="fcShuffle">🔀 Shuffle</button>`;
+  const cards = [...s.flashcards];
+  function draw() {
+    const c = cards[idx];
+    document.getElementById("fc").innerHTML = `<div class="flashcard" id="fcCard">${esc(flipped ? c.back : c.front)}</div><p class="muted" style="text-align:center">Card ${idx + 1} / ${cards.length} · ${flipped ? "Answer side" : "Question side — tap to flip"}</p>`;
+    document.getElementById("fcCard").onclick = () => { flipped = !flipped; draw(); };
+  }
+  draw();
+  document.getElementById("fcNext").onclick = () => { idx = (idx + 1) % cards.length; flipped = false; draw(); };
+  document.getElementById("fcPrev").onclick = () => { idx = (idx - 1 + cards.length) % cards.length; flipped = false; draw(); };
+  document.getElementById("fcShuffle").onclick = () => { cards.sort(() => Math.random() - 0.5); idx = 0; flipped = false; draw(); };
+}
+
+function dailyView() {
+  const seedText = new Date().toISOString().slice(0, 10);
+  let seed = [...seedText].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pool = CONTENT.subjects.flatMap((s) => s.quiz.map((q, qIndex) => ({ s, q, qIndex })));
+  const picks = [];
+  while (picks.length < 5) { const p = pool[Math.floor(rand() * pool.length)]; if (!picks.includes(p)) picks.push(p); }
+  const answers = new Array(5).fill(null);
+  app.innerHTML = `<h1>⚡ Daily Challenge</h1><p class="muted">5 questions from all subjects. +20 XP once a day. ${ME.dailyDone ? `Already done today: ${ME.dailyDone.correct}/${ME.dailyDone.total} ✅ (practice again for fun, no extra XP)` : ""}</p><div id="dailyBox"></div>
+  <button class="btn" id="submitDaily">Submit</button><div id="dailyMsg"></div>`;
+  const box = document.getElementById("dailyBox");
+  function draw(results) {
+    box.innerHTML = picks.map((p, qi) => `<div class="card" style="margin:12px 0"><span class="pill">${p.s.icon} ${esc(p.s.name)}</span><br><b>Q${qi + 1}. ${esc(p.q.q)}</b>
+    ${p.q.options.map((o, oi) => `<button class="option ${answers[qi] === oi ? "selected" : ""} ${results ? (results[qi].answer === oi ? "correct" : answers[qi] === oi ? "wrong" : "") : ""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+    ${results ? `<p>${results[qi].correct ? "✅ Correct" : "❌ Wrong"} — ${esc(results[qi].explain)}</p>` : ""}</div>`).join("");
+    box.querySelectorAll(".option").forEach((b) => b.onclick = () => { if (!results) { answers[+b.dataset.q] = +b.dataset.o; draw(); } });
+  }
+  draw();
+  document.getElementById("submitDaily").onclick = async () => {
+    if (answers.includes(null)) { document.getElementById("dailyMsg").innerHTML = `<div class="error">Answer all 5 questions first.</div>`; return; }
+    try {
+      const r = await post("/api/daily", { answers: picks.map((p, i) => ({ subjectId: p.s.id, qIndex: p.qIndex, choice: answers[i] })) });
+      ME = { ...ME, ...r }; renderDrawer(); draw(r.results);
+      document.getElementById("dailyMsg").innerHTML = `<div class="success">Score: <b>${r.correct}/${r.total}</b> · Streak 🔥 ${ME.streak} days</div>`;
+    } catch (e) { document.getElementById("dailyMsg").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  };
+}
+
+function searchView() {
+  app.innerHTML = `<h1>🔍 Search Lessons</h1><input id="q" placeholder="Type a topic, example: deadlock, hashing, eigenvalues">
+  <div id="results"></div>`;
+  const input = document.getElementById("q"), results = document.getElementById("results");
+  function draw() {
+    const term = input.value.trim().toLowerCase();
+    const hits = CONTENT.subjects.flatMap((s) => s.modules.map((m, i) => ({ s, m, i })))
+      .filter(({ s, m }) => !term || (s.name + " " + m.title + " " + m.summary + " " + m.concepts.map((c) => c.term).join(" ")).toLowerCase().includes(term));
+    results.innerHTML = hits.length ? hits.map(({ s, m, i }) => {
+      const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
+      return `<div class="module-row ${locked ? "locked" : ""}"><div>${s.icon}</div><div class="grow"><b>${esc(m.title)}</b><br><span class="muted">${esc(s.name)} · Module ${i + 1}${locked ? " · 🔒 locked" : ""}</span></div>${locked ? "" : `<a class="btn" href="#/lesson/${m.id}">Open</a>`}</div>`;
+    }).join("") : `<p class="muted">No lesson found. Try a shorter word.</p>`;
+  }
+  input.oninput = draw; draw(); input.focus();
+}
+
+function badgesView() {
+  app.innerHTML = `<h1>🏅 Badges</h1><p class="muted">Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak</p>
+  <div class="badge-grid">${badges().map(([icon, name, how, earned]) => `<div class="badge ${earned ? "" : "locked"}"><div class="icon">${icon}</div><b>${name}</b><br><span class="muted">${how}</span><br>${earned ? "✅ Earned" : "🔒 Locked"}</div>`).join("")}</div>`;
+}
+
+function profileView() {
+  app.innerHTML = `<h1>👤 Profile & Settings</h1><div class="card" style="max-width:560px">
+  <p><b>${esc(ME.user.name)}</b><br><span class="muted">${esc(ME.user.email)}</span></p>
+  <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak</p>
+  <div id="profileMsg"></div>
+  <label>Your name</label><input id="pName" value="${esc(ME.user.name)}">
+  <label>Study pace</label><select id="pPace">
+    <option value="1" ${ME.user.paceHours === 1 ? "selected" : ""}>1 hour a day</option>
+    <option value="2" ${ME.user.paceHours === 2 ? "selected" : ""}>2 hours a day</option>
+    <option value="3" ${ME.user.paceHours === 3 ? "selected" : ""}>3+ hours a day</option></select>
+  <button class="btn" id="saveProfile">Save Settings</button>
+  <hr style="border-color:var(--border)">
+  <h3>Recovery Code</h3><p class="muted">Used to reset password if you forget it. Making a new code cancels the old code.</p>
+  <button class="btn secondary" id="regen">Make New Recovery Code</button>
+  <hr style="border-color:var(--border)">
+  <button class="btn secondary" id="logout">Logout</button></div>`;
+  const msg = document.getElementById("profileMsg");
+  document.getElementById("saveProfile").onclick = async () => {
+    ME = { ...ME, ...(await post("/api/settings", { name: document.getElementById("pName").value, paceHours: Number(document.getElementById("pPace").value) })) };
+    msg.innerHTML = `<div class="success">Saved ✅</div>`; renderDrawer();
+  };
+  document.getElementById("regen").onclick = async () => {
+    const r = await post("/api/auth/recovery/regenerate");
+    msg.innerHTML = `<div class="success">New recovery code: <code>${esc(r.recoveryCode)}</code><br>Save it safely now. Old code will not work.</div>`;
+  };
+  document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
+}
+
+function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="#/">Go Home</a></div>`; }
+
+function route() {
+  const hash = location.hash || "#/";
+  const parts = hash.replace(/^#\//, "").split("/");
+  window.scrollTo(0, 0);
+  if (!ME) {
+    if (parts[0] === "register") return authView("register");
+    if (parts[0] === "reset") return authView("reset");
+    return authView("login");
+  }
+  if (parts[0] === "" || parts[0] === "login" || parts[0] === "register") return homeView();
+  if (parts[0] === "subject") return subjectView(parts[1]);
+  if (parts[0] === "lesson") return lessonView(parts[1]);
+  if (parts[0] === "plan") return planView();
+  if (parts[0] === "quiz") return quizView(parts[1]);
+  if (parts[0] === "flashcards") return flashcardsView(parts[1]);
+  if (parts[0] === "daily") return dailyView();
+  if (parts[0] === "search") return searchView();
+  if (parts[0] === "badges") return badgesView();
+  if (parts[0] === "profile") return profileView();
+  return notFound();
+}
+async function loadMe() {
+  try { ME = await api("/api/me"); } catch { ME = null; }
+  renderDrawer();
+}
+window.addEventListener("hashchange", route);
+(async () => {
+  CONTENT = await api("/api/content");
+  await loadMe();
+  route();
+})().catch((e) => { app.innerHTML = `<div class="error">Could not load. ${esc(e.message)}<br>Wait a minute (free server waking up) and refresh.</div>`; });

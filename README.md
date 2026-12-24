@@ -1,0 +1,93 @@
+# BTech Hons RVU
+
+**RV University B.Tech. (Hons.) CSE — Semester II Study Website**
+
+Study website for **RV University B.Tech. (Hons.) CSE — Semester II (2026 Scheme)**.
+Simple-English lessons for all 6 main subjects (Linear Algebra, Data Structures, DBMS,
+Operating Systems, Digital Circuits, Entrepreneurial Mindset), each with 5 module lessons,
+worked examples, hands-on practice, hint/answer questions, lab lists, subject quizzes,
+flashcards, a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
+per-user progress. Modules unlock in order within each subject.
+
+Marks rule shown in the app: **CIE 70 (min 28) + SEE 30 (min 12), pass 40.**
+
+## Stack
+
+- **Server:** Bun (TypeScript, no compile step) — `server/src/`
+- **Client:** vanilla JS/CSS SPA — `client/` (always-visible hamburger menu)
+- **Content:** JSON in `content-parts/` + `shared/extra.json` (study plan, alternate courses)
+- **Database:** Postgres via `DATABASE_URL` (Neon in production). Tests use in-memory
+  PGlite (`@electric-sql/pglite`, dev dependency only).
+- **Auth:** multi-user register/login, salted PBKDF2 password hashes (600k iterations),
+  hashed session tokens (HttpOnly cookie), login lockout (5 fails → 15 min),
+  one-time recovery-code password reset (no email needed). Generic placeholders only.
+
+## Local run
+
+```bash
+bun install
+# Any Postgres works locally, e.g. a free Neon dev branch:
+DATABASE_URL="postgres://..." bun run dev
+# open http://localhost:3000
+```
+
+Without `DATABASE_URL` the server refuses to start — on purpose. Render's free
+filesystem is wiped on restart/sleep, so production data must live in Neon, never in
+local files.
+
+## Tests
+
+```bash
+bun install
+bun run test    # in-memory Postgres; register/login/lockout/isolation/recovery/quiz/health
+bun run build   # bundle check
+```
+
+## Deploy on Render + Neon (free)
+
+This is a **second** free service next to SOCShield Academy. Free instance-hours
+(**750/month**) are shared across the whole Render workspace, and free services sleep
+after **15 minutes** idle and take **about 1 minute** to wake. **Do not add a
+keep-alive ping to both sites** — two always-awake services exhaust the 750 hours in
+about 15 days and Render then suspends both until the next month. Normal study use
+(a few hours a day) is fine.
+
+### Step 1 — New Neon project
+
+1. Go to [neon.tech](https://neon.tech) → sign in → **New Project**.
+2. Name: `btechcs-rvu`, region: **AWS Asia Pacific 1 (Singapore)**.
+3. Open **Connect**, keep **connection pooling ON**, copy the connection string.
+   Keep it private — paste it only into Render in Step 2, never in chat or this repo.
+
+### Step 2 — Render Blueprint
+
+1. Go to [render.com](https://render.com) → **New +** → **Blueprint**.
+2. Connect/select the GitHub repo **`amithcr7/btechcs-rvu`**.
+   (If the repo is private, Render's GitHub app must be allowed to access it —
+   check Render → Account Settings → GitHub, and the repo selection there.)
+3. Render reads `render.yaml`: free Docker web service `btechcs-rvu`,
+   Singapore, health check `/healthz`.
+4. When asked for **`DATABASE_URL`**, paste the Neon connection string from Step 1.
+   `NODE_ENV=production` is already set by the blueprint.
+5. Click **Apply / Deploy** and wait for the build to finish.
+
+### Step 3 — Verify (do not skip)
+
+1. Open `https://btechcs-rvu.onrender.com/healthz` — expect `{"ok":true}`
+   (first open after sleep can take about a minute).
+2. Open the site, **register a test account**, save the recovery code shown once.
+3. Finish Linear Algebra Module 1, reload the page — progress and XP must still be there.
+4. Logout, login again — same progress. Try **Forgot password** with the recovery code.
+
+Only after these checks pass is the site live. The URL above is the expected name;
+if Render assigns a different one, use the URL shown in the Render dashboard.
+
+## Environment variables
+
+| Name | Where | Value |
+|---|---|---|
+| `DATABASE_URL` | Render Environment (secret) | Neon pooled connection string |
+| `NODE_ENV` | `render.yaml` | `production` |
+| `PORT` | Set by Render | — |
+
+No other keys are needed for v1 (no email/AI services).
