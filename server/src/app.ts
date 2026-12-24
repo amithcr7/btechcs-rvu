@@ -3,6 +3,7 @@ import subjectsA from "../../content-parts/subjects-a.json";
 import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
 import extra from "../../shared/extra.json";
+import { VIDEOS, FORMULAS, CODING, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[])];
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();
@@ -56,6 +57,9 @@ function publicContent() {
       ...s,
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
+    videos: VIDEOS,
+    formulas: FORMULAS,
+    coding: CODING.map(({checks, ...c}) => c),
     alternateCourses: (extra as any).alternateCourses,
     studyPlan: (extra as any).studyPlan,
     marksRule: (extra as any).marksRule,
@@ -114,6 +118,9 @@ export function createApp(db: Db) {
     const quizzes = await db.query("SELECT subject_id, best_score, total, attempts FROM quiz_results WHERE user_id = $1", [user.id]);
     const xp = await db.query("SELECT COALESCE(SUM(xp),0)::int AS total FROM xp_events WHERE user_id = $1", [user.id]);
     const days = await db.query("SELECT day FROM activity_days WHERE user_id = $1 ORDER BY day DESC", [user.id]);
+    const tutor = await db.query("SELECT count FROM tutor_usage WHERE user_id = $1 AND day = $2", [user.id, today()]).catch(()=>({rows:[]}));
+    const codeXp = await db.query("SELECT event_key FROM xp_events WHERE user_id = $1 AND event_key LIKE 'code:%'", [user.id]);
+    const mock = await db.query("SELECT subject_id, best_score, total, attempts FROM mock_results WHERE user_id = $1", [user.id]).catch(()=>({rows:[]}));
     const daily = await db.query(
       "SELECT correct, total FROM daily_challenges WHERE user_id = $1 AND challenge_date = $2", [user.id, today()]);
     const daySet = new Set(days.rows.map((r: any) => String(r.day).slice(0, 10)));
@@ -128,6 +135,9 @@ export function createApp(db: Db) {
       xp: xp.rows[0].total,
       streak,
       dailyDone: daily.rows[0] ? { correct: daily.rows[0].correct, total: daily.rows[0].total } : null,
+      tutorUsedToday: tutor.rows[0]?.count || 0,
+      codeDone: codeXp.rows.map((r:any)=>String(r.event_key).slice(5)),
+      mockBest: Object.fromEntries(mock.rows.map((r:any)=>[r.subject_id,{best:r.best_score,total:r.total,attempts:r.attempts}])),
     };
   }
 
@@ -141,6 +151,38 @@ export function createApp(db: Db) {
       catch { return json({ ok: false }, 503); }
     }
     if (path === "/api/content" && req.method === "GET") return json({ ok: true, ...publicContent() });
+
+    if (path === "/api/notes.pdf" && req.method === "GET") {
+      const lines: string[] = ["BTech Hons RVU - Formula Sheet + Notes", "RV University B.Tech. (Hons.) CSE Semester II", "CIE 70 + SEE 30 - Pass 40", "", "LINEAR ALGEBRA FORMULA SHEET", ""];
+      for (const [name, f] of FORMULAS) lines.push(name + ": " + f);
+      lines.push("", "SUBJECT NOTES (simple English)", "");
+      for (const sub of SUBJECTS) {
+        lines.push(sub.name + " (" + sub.code + ")");
+        for (const m of sub.modules) { lines.push(" - " + m.title); lines.push("   " + m.summary); }
+        lines.push("");
+      }
+      const escPdf = (t:string)=>t.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)").replace(/[^\x20-\x7E]/g,"-");
+      const wrap=(t:string)=>{const out:string[]=[];let cur="";for(const w of t.split(" ")){if((cur+" "+w).length>92){out.push(cur);cur=w}else cur=cur?cur+" "+w:w}if(cur)out.push(cur);return out};
+      const wrapped=lines.flatMap(wrap);
+      const pages:string[][]=[]; for(let i=0;i<wrapped.length;i+=46) pages.push(wrapped.slice(i,i+46));
+      let objects:string[]=[]; const pageIds:number[]=[];
+      // 1 catalog 2 pages 3 font, then page/content pairs
+      pages.forEach((_,i)=>pageIds.push(4+i*2));
+      objects[1]="<< /Type /Catalog /Pages 2 0 R >>";
+      objects[2]=`<< /Type /Pages /Kids [${pageIds.map(id=>id+" 0 R").join(" ")}] /Count ${pages.length} >>`;
+      objects[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+      pages.forEach((pg,i)=>{
+        const content="BT /F1 11 Tf 48 800 Td 15 TL "+pg.map(l=>`(${escPdf(l)}) Tj T*`).join(" ")+" ET";
+        objects[4+i*2]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5+i*2} 0 R >>`;
+        objects[5+i*2]=`<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
+      });
+      let pdf="%PDF-1.4\n"; const offsets:number[]=[];
+      for(let i=1;i<objects.length;i++){offsets[i]=pdf.length;pdf+=`${i} 0 obj\n${objects[i]}\nendobj\n`}
+      const xref=pdf.length;
+      pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n ").join("\n")+`\ntrailer << /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=btech-hons-rvu-formula-notes.pdf"}});
+    }
+
 
     if (path === "/api/auth/register" && req.method === "POST") {
       const { name, email, password, paceHours } = await body();
@@ -289,6 +331,71 @@ export function createApp(db: Db) {
       if (inserted.rows.length) await awardXp(user.id, `daily:${today()}`, 20);
       await markActivity(user.id);
       return json({ ok: true, correct, total: list.length, results, ...(await stateFor(user)) });
+    }
+
+    if (path === "/api/tutor" && req.method === "POST") {
+      const { question } = await body();
+      const q = String(question || "").trim().slice(0, 500);
+      if (!q) return err("Please type a question.");
+      const used = await db.query(
+        `INSERT INTO tutor_usage (user_id, day, count) VALUES ($1,$2,1)
+         ON CONFLICT (user_id, day) DO UPDATE SET count = tutor_usage.count + 1 RETURNING count`, [user.id, today()]);
+      if (used.rows[0].count > 30) return err("Daily tutor limit finished (30/day). Come back tomorrow.", 429);
+      let answer = "", mode = "offline";
+      const key = process.env.GEMINI_API_KEY;
+      if (key) {
+        for (const model of [process.env.GEMINI_MODEL, "gemini-2.0-flash", "gemini-1.5-flash"].filter(Boolean)) {
+          try {
+            const ctrl = new AbortController(); const timer = setTimeout(()=>ctrl.abort(), 12000);
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+              { method:"POST", signal:ctrl.signal, headers:{"content-type":"application/json"},
+                body: JSON.stringify({ contents:[{parts:[{text:`You are a tutor for RV University B.Tech CSE Semester II (Linear Algebra, Data Structures, DBMS, Operating Systems, Digital Circuits, Entrepreneurial Mindset). Answer in very simple English, short sentences, one real-life example, max 150 words. Question: ${q}`}]}] }) });
+            clearTimeout(timer);
+            if (r.ok) { const d:any = await r.json(); answer = d?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text).join("") || ""; if (answer) { mode="gemini"; break; } }
+          } catch {}
+        }
+      }
+      if (!answer) { answer = tutorOffline(q); mode = "offline"; }
+      await markActivity(user.id);
+      return json({ ok:true, answer, mode, usedToday: used.rows[0].count, limit: 30 });
+    }
+    if (path === "/api/mock/start" && req.method === "POST") {
+      const { subjectId, exclude } = await body();
+      let pool = SUBJECTS.filter((s:any)=>!subjectId || s.id===subjectId)
+        .flatMap((s:any)=>s.quiz.map((q:any,qIndex:number)=>({subjectId:s.id,subjectName:s.name,qIndex,q:q.q,options:q.options})));
+      const ex = new Set(Array.isArray(exclude)?exclude:[]);
+      let fresh = pool.filter((p:any)=>!ex.has(p.subjectId+":"+p.qIndex));
+      if (fresh.length < 10) fresh = pool;
+      fresh = fresh.sort(()=>Math.random()-0.5).slice(0, Math.min(20, fresh.length));
+      return json({ ok:true, questions:fresh, passPercent:80, note:"Practice mock in CIE+SEE style. Not real previous papers." });
+    }
+    if (path === "/api/mock/submit" && req.method === "POST") {
+      const { items, subjectId } = await body();
+      const list = Array.isArray(items)?items:[];
+      let score=0;
+      const results=list.map((a:any)=>{
+        const sub=SUBJECTS.find((s:any)=>s.id===a?.subjectId); const q=sub?.quiz?.[Number(a?.qIndex)];
+        const correct=!!q && Number(a?.choice)===q.answer; if(correct)score++;
+        return {correct, answer:q?.answer, explain:q?.explain, subjectName:sub?.name, q:q?.q, options:q?.options};
+      });
+      const total=list.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
+      const key=String(subjectId||"all");
+      await db.query(`INSERT INTO mock_results (user_id,subject_id,best_score,total,attempts,updated_at) VALUES ($1,$2,$3,$4,1,now())
+        ON CONFLICT (user_id,subject_id) DO UPDATE SET best_score=GREATEST(mock_results.best_score,EXCLUDED.best_score),total=EXCLUDED.total,attempts=mock_results.attempts+1,updated_at=now()`,
+        [user.id,key,score,total]);
+      if (passed) await awardXp(user.id, `mock:${key}:${today()}`, 100);
+      await markActivity(user.id);
+      return json({ok:true,score,total,percent:pct,passed,results,...(await stateFor(user))});
+    }
+    if (path === "/api/code/check" && req.method === "POST") {
+      const { challengeId, code } = await body();
+      const ch = CODING.find((c:any)=>c.id===challengeId);
+      if (!ch) return err("Challenge not found.",404);
+      const text=String(code||"").toLowerCase();
+      const checks=ch.checks.map(([pattern,label]:any)=>({label,ok:new RegExp(pattern,"i").test(text)}));
+      const passed=checks.every((c:any)=>c.ok);
+      if (passed) { await awardXp(user.id,`code:${ch.id}`,40); await markActivity(user.id); }
+      return json({ok:true,passed,checks,expected:ch.expected,hint:passed?"Great! +40 XP (once per challenge).":"Missing steps are marked. Fix and check again. Hint: "+ch.hint,...(await stateFor(user))});
     }
     return err("Not found.", 404);
   };

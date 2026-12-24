@@ -6,7 +6,7 @@ Study website for **RV University B.Tech. (Hons.) CSE — Semester II (2026 Sche
 Simple-English lessons for all 6 main subjects (Linear Algebra, Data Structures, DBMS,
 Operating Systems, Digital Circuits, Entrepreneurial Mindset), each with 5 module lessons,
 worked examples, hands-on practice, hint/answer questions, lab lists, subject quizzes,
-flashcards, a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
+flashcards, AI Tutor (simple English, offline knowledge base, optional Gemini via GEMINI_API_KEY env), video references (2 free YouTube per subject), CIE+SEE style practice mock test (80% pass, not real previous papers), Data Structures + SQL coding practice terminal, Linear Algebra formula sheet + notes PDF download (/api/notes.pdf), a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
 per-user progress. Modules unlock in order within each subject.
 
 Marks rule shown in the app: **CIE 70 (min 28) + SEE 30 (min 12), pass 40.**

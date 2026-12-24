@@ -114,5 +114,35 @@ await req("/api/auth/logout", { body: {} }, cookieA2);
 res = await req("/api/me", {}, cookieA2);
 check("logout invalidates session", res.status === 401);
 
+
+// --- New features ---
+res = await req("/api/content");
+const c2 = await res.json();
+check("12 videos, 2 per subject", c2.videos.length===12 && SUBJECTS.every((s:any)=>c2.videos.filter((v:any)=>v.subjectId===s.id).length===2));
+check("video ids valid format", c2.videos.every((v:any)=>/^[A-Za-z0-9_-]{11}$/.test(v.youtubeId)));
+check("formulas present", c2.formulas.length>=12);
+check("coding 12 challenges, checks not leaked", c2.coding.length===12 && c2.coding.every((c:any)=>c.checks===undefined));
+res = await req("/api/notes.pdf");
+const pdfText = await res.text();
+check("notes pdf generated", res.status===200 && pdfText.startsWith("%PDF") && pdfText.includes("Formula"));
+const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
+res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
+const tut = await res.json();
+check("tutor offline answer", res.status===200 && tut.mode==="offline" && tut.answer.includes("det(A"), JSON.stringify(tut));
+res = await req("/api/tutor",{body:{question:"stack vs queue"}},cookieC);
+check("tutor stack answer", (await res.json()).answer.includes("LIFO"));
+res = await req("/api/mock/start",{body:{}},cookieC);
+const mockStart = await res.json();
+check("mock 20 fresh questions no answers", mockStart.questions.length===20 && mockStart.questions.every((q:any)=>q.answer===undefined));
+const mockItems = mockStart.questions.map((q:any)=>({subjectId:q.subjectId,qIndex:q.qIndex,choice:SUBJECTS.find((s:any)=>s.id===q.subjectId).quiz[q.qIndex].answer}));
+res = await req("/api/mock/submit",{body:{subjectId:"all",items:mockItems}},cookieC);
+const mockRes = await res.json();
+check("mock 100% pass 80 rule", mockRes.percent===100 && mockRes.passed===true);
+res = await req("/api/code/check",{body:{challengeId:"sql-select",code:"SELECT name, marks FROM students WHERE marks > 80;"}},cookieC);
+const codeRes = await res.json();
+check("sql coding passed + xp", codeRes.passed===true && codeRes.codeDone.includes("sql-select"));
+res = await req("/api/code/check",{body:{challengeId:"ds-stack",code:"hello"}},cookieC);
+check("bad code rejected with checks", (await res.json()).passed===false);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

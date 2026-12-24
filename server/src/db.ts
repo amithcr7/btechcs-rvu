@@ -68,6 +68,15 @@ CREATE TABLE IF NOT EXISTS activity_days (
   day TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
 );
+CREATE TABLE IF NOT EXISTS tutor_usage (
+  user_id INTEGER NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS mock_results (
+  user_id INTEGER NOT NULL, subject_id TEXT NOT NULL, best_score INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, subject_id)
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
 `;

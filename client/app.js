@@ -19,6 +19,8 @@ drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDraw
 function renderDrawer() {
   const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
     `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
+    `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`,
+    `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
     `<h3>Subjects</h3>`,
     ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
@@ -84,7 +86,7 @@ function authView(mode = "login") {
       if (isReg && r.recoveryCode) {
         sessionStorage.setItem("recoveryCode", r.recoveryCode);
       }
-      await loadMe(); location.hash = "#/"; route();
+      await loadMe(); location.hash = "#/"; route(); renderTutor();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
 }
@@ -113,6 +115,11 @@ function homeView() {
     <a class="btn secondary" href="#/quiz/${s.id}">Quiz</a>
     <a class="btn secondary" href="#/flashcards/${s.id}">Flashcards</a></div>`; }).join("")}
   </div>
+  <h2 style="margin-top:28px">New Tools</h2><div class="grid">
+  <div class="card"><h3>🎬 Video References</h3><p>2 free videos per subject with Watch-for notes.</p><a class="btn" href="#/videos">Watch</a></div>
+  <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
+  <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
+  <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>
   <h2 style="margin-top:28px">Alternate / Shared Courses</h2>
   <div class="grid">${CONTENT.alternateCourses.map((c) => `<div class="card"><h3>${esc(c.name)}</h3><p class="muted">${c.code} · ${c.credits} credits</p><p>${esc(c.note)}</p></div>`).join("")}</div>`;
 }
@@ -155,6 +162,7 @@ function lessonView(id) {
   <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
   <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
   <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
+  <h2>🎬 Watch Reference</h2>${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0"><b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p><a class="btn secondary" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${v.youtubeId}">▶ Watch on YouTube</a></div>`).join("")}
   <h2>🛠️ Hands-On Practice</h2>
   ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
   <h2>❓ Check Your Understanding</h2>
@@ -302,6 +310,103 @@ function profileView() {
   document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
 }
 
+
+function videosView(){
+  app.innerHTML=`<h1>🎬 Video References</h1><p class="muted">Free YouTube videos, 2 per subject. Read Watch-for first, then watch with notebook.</p>
+  <input id="vq" placeholder="Search video or subject"><div id="vlist"></div>`;
+  const draw=()=>{const t=document.getElementById("vq").value.toLowerCase();
+   document.getElementById("vlist").innerHTML=(CONTENT.videos||[]).filter(v=>!t||(v.title+v.channel+v.module+(CONTENT.subjects.find(s=>s.id===v.subjectId)?.name||"")).toLowerCase().includes(t))
+   .map(v=>{const s=CONTENT.subjects.find(x=>x.id===v.subjectId);return `<div class="card" style="margin:12px 0"><img alt="" style="width:100%;max-width:480px;border-radius:12px" src="https://i.ytimg.com/vi/${v.youtubeId}/hqdefault.jpg"><h3>${s?s.icon:""} ${esc(v.title)}</h3><p class="muted">${esc(s?.name||"")} · ${esc(v.module)} · ${esc(v.channel)}</p><p><b>Watch for:</b> ${esc(v.watchFor.replace(/^Watch for: /,""))}</p><a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${v.youtubeId}">▶ Watch Free</a></div>`}).join("")||"<p>No video found.</p>"};
+  document.getElementById("vq").oninput=draw;draw();
+}
+function mockView(){
+  let questions=[],answers=[],seen=JSON.parse(sessionStorage.getItem("mockSeen")||"[]");
+  app.innerHTML=`<h1>📄 Mock Test — CIE + SEE Style</h1>
+  <div class="card"><p><b>Practice mock only.</b> These are practice questions in CIE+SEE style, <b>not real previous papers</b>.</p>
+  <p>20 questions · Pass = <b>80%</b> · Fresh questions on retry · +100 XP once a day per type when you pass</p>
+  <label>Choose</label><select id="mockSubject"><option value="">All Subjects (SEE style)</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)} (CIE style)</option>`).join("")}</select>
+  <button class="btn" id="mockStart">Start Mock Test</button><div id="mockMsg"></div></div><div id="mockBox"></div>`;
+  document.getElementById("mockStart").onclick=async()=>{
+    const subjectId=document.getElementById("mockSubject").value;
+    const r=await post("/api/mock/start",{subjectId:subjectId||undefined,exclude:seen});
+    questions=r.questions;answers=new Array(questions.length).fill(null);
+    seen=[...seen,...questions.map(q=>q.subjectId+":"+q.qIndex)];sessionStorage.setItem("mockSeen",JSON.stringify(seen.slice(-40)));
+    drawMock();
+  };
+  function drawMock(results){
+    document.getElementById("mockBox").innerHTML=questions.map((q,qi)=>`<div class="card" style="margin:12px 0"><span class="pill">${esc(q.subjectName)}</span><br><b>Q${qi+1}. ${esc(q.q)}</b>
+    ${q.options.map((o,oi)=>`<button class="option ${answers[qi]===oi?"selected":""} ${results?(results[qi].answer===oi?"correct":answers[qi]===oi?"wrong":""):""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+    ${results?`<p>${results[qi].correct?"✅ Correct":"❌ Wrong"} — ${esc(results[qi].explain||"")}</p>`:""}</div>`).join("")
+    +(questions.length&&!results?`<button class="btn good" id="mockSubmit">Submit Mock</button>`:"")
+    +(results?`<button class="btn" onclick="location.hash='#/mock';route()">Retry — Fresh Questions</button>`:"");
+    document.querySelectorAll("#mockBox .option").forEach(b=>b.onclick=()=>{if(!results){answers[+b.dataset.q]=+b.dataset.o;drawMock()}});
+    const sub=document.getElementById("mockSubmit");
+    if(sub)sub.onclick=async()=>{
+      if(answers.includes(null)){document.getElementById("mockMsg").innerHTML=`<div class="error">Answer all questions first.</div>`;return}
+      const r=await post("/api/mock/submit",{subjectId:document.getElementById("mockSubject").value||"all",items:questions.map((q,i)=>({subjectId:q.subjectId,qIndex:q.qIndex,choice:answers[i]}))});
+      ME={...ME,...r};renderDrawer();
+      document.getElementById("mockMsg").innerHTML=`<div class="${r.passed?"success":"error"}">Score <b>${r.score}/${r.total} (${r.percent}%)</b> — ${r.passed?"🎉 PASS (80%+) +100 XP":"Not pass yet. Need 80%. Revise wrong answers, retry fresh questions."}</div>`;
+      drawMock(r.results);window.scrollTo(0,0);
+    };
+  }
+}
+function codingView(){
+  const list=CONTENT.coding||[];
+  app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Simulated terminal. Code is pattern-checked step by step, not run on a real server. +40 XP per challenge, once.</p>
+  <div class="grid">${list.map(c=>`<div class="card"><span class="pill">${esc(c.track)}</span><h3>${esc(c.title)} ${(ME.codeDone||[]).includes(c.id)?"✅":""}</h3><p>${esc(c.task)}</p><a class="btn" href="#/coding/${c.id}">Open Terminal</a></div>`).join("")}</div>`;
+}
+function codingOneView(id){
+  const c=(CONTENT.coding||[]).find(x=>x.id===id); if(!c)return notFound();
+  app.innerHTML=`<p><a href="#/coding">← Coding Practice</a></p><h1>💻 ${esc(c.title)}</h1>
+  <div class="card"><span class="pill">${esc(c.track)}</span><p><b>Task:</b> ${esc(c.task)}</p>
+  <details><summary>💡 Hint (step by step)</summary><p>${esc(c.hint)}</p></details>
+  <p class="muted">Expected output idea: <code>${esc(c.expected)}</code></p>
+  <div class="terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-lab:~$ practice ${esc(c.id)}</div>
+  <textarea id="codeBox" rows="10" spellcheck="false">${esc(c.starter)}</textarea></div>
+  <button class="btn good" id="checkCode">▶ Check My Code</button><div id="codeMsg"></div></div>`;
+  document.getElementById("checkCode").onclick=async()=>{
+    const r=await post("/api/code/check",{challengeId:c.id,code:document.getElementById("codeBox").value});
+    ME={...ME,...r};renderDrawer();
+    document.getElementById("codeMsg").innerHTML=`<div class="${r.passed?"success":"error"}">${r.passed?"🎉 Passed!":"Not yet."} ${esc(r.hint)}<ul>${r.checks.map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.label)}</li>`).join("")}</ul>Expected: <code>${esc(r.expected)}</code></div>`;
+  };
+}
+function formulaView(){
+  app.innerHTML=`<h1>🧮 Linear Algebra Formula Sheet</h1>
+  <p><a class="btn good" href="/api/notes.pdf">⬇ Download Formula + Notes PDF</a></p>
+  <div class="card">${(CONTENT.formulas||[]).map(([n,f])=>`<div class="concept"><b>${esc(n)}</b><br><code>${esc(f)}</code></div>`).join("")}</div>
+  <h2>Notes Download</h2><div class="card"><p>PDF contains this formula sheet + simple-English notes summary of all 30 modules.</p>
+  <a class="btn" href="/api/notes.pdf">⬇ Download PDF Notes</a></div>`;
+}
+// AI Tutor floating
+let tutorOpen=false;
+function renderTutor(){
+  let el=document.getElementById("tutorRoot");
+  if(!el){el=document.createElement("div");el.id="tutorRoot";document.body.appendChild(el)}
+  el.innerHTML=`<button id="tutorBtn" class="tutor-btn" aria-label="AI Tutor">🤖 Tutor</button>
+  ${tutorOpen?`<div class="tutor-panel"><div class="tutor-head"><b>🤖 AI Tutor — Simple English</b><span id="tutorMode" class="pill">📚 Offline tutor</span><button id="tutorClose">✕</button></div>
+  <div id="tutorLog" class="tutor-log"><p class="muted">Ask any Semester II doubt. Example: What is eigenvalue? ${ME?"":"Please login first to use tutor."}</p></div>
+  <div>${["What is eigenvalue?","Stack vs queue","Explain normalization","What is deadlock?"].map(q=>`<button class="btn secondary tutor-chip">${q}</button>`).join("")}</div>
+  <input id="tutorInput" placeholder="Type your doubt..."><button class="btn" id="tutorSend" style="width:100%">Ask Tutor</button>
+  <p class="muted" style="font-size:13px">Limit 30 questions/day. ${ME?`Used today: ${ME.tutorUsedToday||0}`:""}</p></div>`:""}`;
+  document.getElementById("tutorBtn").onclick=()=>{tutorOpen=!tutorOpen;renderTutor()};
+  if(!tutorOpen)return;
+  document.getElementById("tutorClose").onclick=()=>{tutorOpen=false;renderTutor()};
+  const ask=async(q)=>{
+    const log=document.getElementById("tutorLog");
+    if(!ME){log.innerHTML+=`<p class="error">Please login first.</p>`;return}
+    log.innerHTML+=`<p><b>You:</b> ${esc(q)}</p><p class="muted">Thinking...</p>`;
+    try{const r=await post("/api/tutor",{question:q});
+      document.getElementById("tutorMode").textContent=r.mode==="gemini"?"✨ AI live":"📚 Offline tutor";
+      log.lastElementChild.innerHTML=`<b>Tutor:</b> ${esc(r.answer).replace(/\n/g,"<br>")}`;
+      if(ME)ME.tutorUsedToday=r.usedToday;
+    }catch(e){log.lastElementChild.innerHTML=`<span class="error">${esc(e.message)}</span>`}
+    log.scrollTop=log.scrollHeight;
+  };
+  document.getElementById("tutorSend").onclick=()=>{const v=document.getElementById("tutorInput").value.trim();if(v)ask(v)};
+  document.getElementById("tutorInput").onkeydown=e=>{if(e.key==="Enter")document.getElementById("tutorSend").click()};
+  document.querySelectorAll(".tutor-chip").forEach(b=>b.onclick=()=>ask(b.textContent));
+}
+
 function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="#/">Go Home</a></div>`; }
 
 function route() {
@@ -323,6 +428,11 @@ function route() {
   if (parts[0] === "search") return searchView();
   if (parts[0] === "badges") return badgesView();
   if (parts[0] === "profile") return profileView();
+  if (parts[0] === "videos") return videosView();
+  if (parts[0] === "mock") return mockView();
+  if (parts[0] === "coding" && parts[1]) return codingOneView(parts[1]);
+  if (parts[0] === "coding") return codingView();
+  if (parts[0] === "formula") return formulaView();
   return notFound();
 }
 async function loadMe() {
@@ -333,5 +443,5 @@ window.addEventListener("hashchange", route);
 (async () => {
   CONTENT = await api("/api/content");
   await loadMe();
-  route();
+  route(); renderTutor();
 })().catch((e) => { app.innerHTML = `<div class="error">Could not load. ${esc(e.message)}<br>Wait a minute (free server waking up) and refresh.</div>`; });

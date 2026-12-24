@@ -43,3 +43,13 @@ summary{cursor:pointer;font-weight:600}
 code{background:#0b1222;padding:2px 7px;border-radius:6px;word-break:break-all}
 .footer{text-align:center;color:var(--muted);padding:24px 14px;border-top:1px solid var(--border);font-size:14px}
 @media(max-width:560px){.brand span{display:none}.hero h1{font-size:23px}.top-stats{font-size:13px}}
+
+textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;font-family:ui-monospace,monospace;font-size:15px;border-radius:0 0 12px 12px}
+.terminal{background:#020617;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:12px 0}
+.term-head{background:#1e293b;color:#a5f3fc;padding:10px 14px;font-family:ui-monospace,monospace;font-size:14px}
+.tutor-btn{position:fixed;right:16px;bottom:16px;z-index:60;background:linear-gradient(135deg,#38bdf8,#a78bfa);color:#082f49;font-weight:800;border:none;border-radius:99px;padding:14px 20px;font-size:16px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.tutor-panel{position:fixed;right:12px;bottom:76px;z-index:60;width:min(400px,94vw);max-height:78vh;overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.tutor-head{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.tutor-head button{background:none;border:none;color:var(--text);font-size:18px;cursor:pointer}
+.tutor-log{max-height:300px;overflow:auto;margin:10px 0}
+.tutor-chip{font-size:13px;padding:8px 10px}
