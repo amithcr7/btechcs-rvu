@@ -59,15 +59,15 @@ for (let i = 0; i < 5; i++)
 res = await req("/api/auth/login", { body: { email: "lock@example.com", password: "nope-nope" } });
 check("login lockout after 5 fails", res.status === 429, `got ${res.status}`);
 
-// Progress + sequential unlock
+// Progress: all modules open, no sequential lock
 const ds = SUBJECTS.find((s: any) => s.id === "data-structures");
-res = await req("/api/progress", { body: { lessonId: ds.modules[1].id, done: true } }, cookieA);
-check("locked module rejected", res.status === 403, `got ${res.status}`);
+res = await req("/api/progress", { body: { lessonId: ds.modules[4].id, done: true } }, cookieA);
+check("module 5 open without previous modules", res.status === 200, `got ${res.status}`);
 res = await req("/api/progress", { body: { lessonId: ds.modules[0].id, done: true } }, cookieA);
 let state = await res.json();
 check("complete module 1 + XP", state.progress[ds.modules[0].id] === true && state.xp >= 50, JSON.stringify(state.xp));
 res = await req("/api/progress", { body: { lessonId: ds.modules[1].id, done: true } }, cookieA);
-check("module 2 unlocked after module 1", res.status === 200);
+check("module 2 open", res.status === 200);
 
 // Quiz scoring (all correct)
 const answers = ds.quiz.map((q: any) => q.answer);

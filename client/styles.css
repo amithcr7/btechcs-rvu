@@ -24,7 +24,7 @@ a{color:var(--accent);text-decoration:none}.muted{color:var(--muted)}
 input,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:#0b1222;color:var(--text);font-size:16px;margin:6px 0 14px}
 label{font-size:14px;color:var(--muted)}
 .module-row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin:10px 0}
-.module-row.locked{opacity:.55}.module-row .grow{flex:1}
+.module-row .grow{flex:1}
 .pill{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:99px;padding:2px 10px;font-size:13px;margin:2px}
 details{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:10px 0}
 summary{cursor:pointer;font-weight:600}

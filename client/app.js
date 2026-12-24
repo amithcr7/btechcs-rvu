@@ -143,13 +143,12 @@ function subjectView(id) {
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
   <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p><p>${esc(s.overview)}</p>
   <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a></section>
-  <h2>Modules (unlock in order)</h2>
+  <h2>Modules (all open)</h2>
   ${s.modules.map((m, i) => {
     const done = !!ME.progress[m.id];
-    const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
-    return `<div class="module-row ${locked ? "locked" : ""}"><div style="font-size:24px">${done ? "✅" : locked ? "🔒" : "▶️"}</div>
-    <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${locked ? "Finish previous module to unlock" : done ? "Completed" : "Ready to learn"}</span></div>
-    ${locked ? "" : `<a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a>`}</div>`;
+    return `<div class="module-row"><div style="font-size:24px">${done ? "✅" : "▶️"}</div>
+    <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${done ? "Completed" : "Ready to learn"}</span></div>
+    <a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
   }).join("")}
   <h2>Lab Programs / Practicals</h2>
   <div class="card"><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>`;
@@ -160,8 +159,6 @@ function lessonView(id) {
   for (const s of CONTENT.subjects) s.modules.forEach((m, i) => { if (m.id === id) found = { s, m, i }; });
   if (!found) return notFound();
   const { s, m, i } = found;
-  const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
-  if (locked) { app.innerHTML = `<div class="card"><h2>🔒 Locked</h2><p>Finish Module ${i} first. Modules unlock in order.</p><a class="btn" href="#/subject/${s.id}">Back to ${esc(s.name)}</a></div>`; return; }
   const done = !!ME.progress[m.id];
   const next = s.modules[i + 1];
   app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p>
@@ -282,8 +279,7 @@ function searchView() {
     const hits = CONTENT.subjects.flatMap((s) => s.modules.map((m, i) => ({ s, m, i })))
       .filter(({ s, m }) => !term || (s.name + " " + m.title + " " + m.summary + " " + m.concepts.map((c) => c.term).join(" ")).toLowerCase().includes(term));
     results.innerHTML = hits.length ? hits.map(({ s, m, i }) => {
-      const locked = i > 0 && !ME.progress[s.modules[i - 1].id];
-      return `<div class="module-row ${locked ? "locked" : ""}"><div>${s.icon}</div><div class="grow"><b>${esc(m.title)}</b><br><span class="muted">${esc(s.name)} · Module ${i + 1}${locked ? " · 🔒 locked" : ""}</span></div>${locked ? "" : `<a class="btn" href="#/lesson/${m.id}">Open</a>`}</div>`;
+      return `<div class="module-row"><div>${s.icon}</div><div class="grow"><b>${esc(m.title)}</b><br><span class="muted">${esc(s.name)} · Module ${i + 1}</span></div><a class="btn" href="#/lesson/${m.id}">Open</a></div>`;
     }).join("") : `<p class="muted">No lesson found. Try a shorter word.</p>`;
   }
   input.oninput = draw; draw(); input.focus();

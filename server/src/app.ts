@@ -279,12 +279,6 @@ export function createApp(db: Db) {
       const { lessonId, done } = await body();
       const entry = LESSON_INDEX.get(String(lessonId));
       if (!entry) return err("Lesson not found.", 404);
-      if (done && entry.index > 0) {
-        const prev = entry.subject.modules[entry.index - 1];
-        const { rows } = await db.query(
-          "SELECT done FROM lesson_progress WHERE user_id = $1 AND lesson_id = $2", [user.id, prev.id]);
-        if (!rows[0]?.done) return err("Finish the previous module first. Modules unlock in order.", 403);
-      }
       await db.query(
         `INSERT INTO lesson_progress (user_id, lesson_id, done, updated_at) VALUES ($1,$2,$3,now())
          ON CONFLICT (user_id, lesson_id) DO UPDATE SET done = EXCLUDED.done, updated_at = now()`,
