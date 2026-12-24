@@ -399,7 +399,7 @@ function labsView(subjectId){
   const done=new Set(ME.labsDone||[]);
   const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
   app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
-  <p class="muted">Exact lab / tutorial list from shared RVU Semester II syllabus PDF. All open, no lock. Mark complete = +30 XP once, saved to your account. <b>${done.size}/${labs.length} done</b></p>
+  <p class="muted">Exact lab / tutorial list from shared RVU Semester II syllabus PDF. All open, no lock. Practice in the terminal inside each lab: pass = mark complete +30 XP once, saved to your account. <b>${done.size}/${labs.length} done</b></p>
   <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Subjects (${labs.length})</a>
   ${CONTENT.subjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
   ${CONTENT.subjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
@@ -412,10 +412,31 @@ function labsView(subjectId){
         <h4>Steps</h4><ol>${l.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
         <p><b>✅ Expected output:</b> ${esc(l.expected)}</p>
         <h4>Viva Q&A</h4>${l.viva.map(v=>`<details><summary>${esc(v.q)}</summary><p>${esc(v.a)}</p></details>`).join("")}
+        <h4>💻 Practice Terminal — do this lab here</h4>
+        <p><b>Task:</b> ${esc(l.terminal.task)}</p>
+        <details><summary>💡 Hint (simple steps)</summary><p>${esc(l.terminal.hint)}</p></details>
+        <p class="muted">Expected output: <code>${esc(l.terminal.expected)}</code><br>Simulated terminal: your code is pattern-checked, not run on a real server. Pass = lab marked complete +30 XP (once).</p>
+        <div class="terminal lab-terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-lab:~$ lab ${esc(l.id)}</div>
+        <textarea rows="9" spellcheck="false" data-lab-code="${esc(l.id)}" aria-label="Lab terminal code">${esc(l.terminal.starter)}</textarea></div>
+        <button class="btn good" data-lab-check="${esc(l.id)}">▶ Run / Check</button>
+        <div data-lab-msg="${esc(l.id)}"></div>
       </details>
       <button class="btn ${done.has(l.id)?"secondary":"good"}" data-lab="${esc(l.id)}" data-done="${done.has(l.id)?"0":"1"}">${done.has(l.id)?"✅ Completed (tap to undo)":"Mark Complete (+30 XP)"}</button>
     </div>`).join("")}`).join("")}
   <div id="labMsg"></div>`;
+  app.querySelectorAll("[data-lab-check]").forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.labCheck;
+    const box=app.querySelector(`[data-lab-code="${id}"]`);
+    const msg=app.querySelector(`[data-lab-msg="${id}"]`);
+    b.disabled=true; msg.innerHTML=`<p class="muted">Checking...</p>`;
+    try{
+      const r=await post("/api/labs/check",{labId:id,code:box.value});
+      ME={...ME,...r};renderDrawer();
+      msg.innerHTML=`<div class="${r.passed?"success":"error"}">${esc(r.hint)}<ul>${r.checks.map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.label)}</li>`).join("")}</ul>Expected output: <code>${esc(r.expected)}</code></div>`;
+      if(r.passed){const mb=app.querySelector(`[data-lab="${id}"]`); if(mb){mb.textContent="✅ Completed (tap to undo)";mb.dataset.done="0";mb.className="btn secondary";}}
+    }catch(e){msg.innerHTML=`<div class="error">${esc(e.message)}</div>`}
+    b.disabled=false;
+  });
   app.querySelectorAll("[data-lab]").forEach(b=>b.onclick=async()=>{
     try{ME={...ME,...(await post("/api/labs/complete",{labId:b.dataset.lab,done:b.dataset.done==="1"}))};renderDrawer();route();}
     catch(e){document.getElementById("labMsg").innerHTML=`<div class="error">${esc(e.message)}</div>`}

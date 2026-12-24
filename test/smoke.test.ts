@@ -174,5 +174,27 @@ res=await req("/api/labs/complete",{body:{labId:"data-structures:8",done:true}},
 check("lab XP only once", (await res.json()).xp===xpBefore+30);
 res=await req("/api/labs/complete",{body:{labId:"nope:1",done:true}},cookieC);
 check("unknown lab rejected", res.status===404);
+
+// In-lab terminal (pattern-checked, pass = complete + XP)
+check("every lab has terminal task/hint/starter/expected, checks not leaked",
+  c2.labs.every((l:any)=>l.terminal&&l.terminal.task&&l.terminal.hint&&l.terminal.starter!==undefined&&l.terminal.expected&&l.terminal.checks===undefined));
+check("client lab terminal UI", clientJs.includes("data-lab-check")&&clientJs.includes("@btech-lab")&&clientJs.includes("Run / Check")&&clientJs.includes("/api/labs/check"));
+const xpLabBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
+res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
+const labCheck=await res.json();
+check("DS lab terminal pass marks complete +30 XP", labCheck.passed===true&&labCheck.labsDone.includes("data-structures:1")&&labCheck.xp===xpLabBefore+30, JSON.stringify(labCheck.checks));
+res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
+check("lab terminal XP only once", (await res.json()).xp===xpLabBefore+30);
+res=await req("/api/labs/check",{body:{labId:"dbms:7",code:"SELECT s.name FROM students s JOIN courses c ON s.course_id=c.id; SELECT * FROM students s LEFT JOIN courses c ON s.course_id=c.id;"}},cookieC);
+check("DBMS join lab terminal pass", (await res.json()).passed===true);
+res=await req("/api/labs/check",{body:{labId:"operating-systems:4",code:"#include <unistd.h>\nint main(){ pid_t pid=fork(); if(pid==0){printf(\"child %d\",getpid());} else {wait(NULL); printf(\"parent %d\",getpid());} }"}},cookieC);
+check("OS fork lab terminal pass", (await res.json()).passed===true);
+res=await req("/api/labs/check",{body:{labId:"digital-circuits:1",code:"00 -> 0\n01 -> 1\n10 -> 1\n11 -> 0\nConclusion: output matches truth table"}},cookieC);
+check("generic digital lab terminal pass", (await res.json()).passed===true);
+res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:"hello world"}},cookieC);
+const labBad=await res.json();
+check("bad lab code rejected, not completed", labBad.passed===false&&!labBad.labsDone.includes("data-structures:3")&&labBad.checks.some((x:any)=>!x.ok));
+res=await req("/api/labs/check",{body:{labId:"nope:1",code:"x"}},cookieC);
+check("unknown lab check rejected", res.status===404);
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

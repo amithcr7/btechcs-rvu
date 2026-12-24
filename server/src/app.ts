@@ -4,7 +4,7 @@ import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
 import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
-import { buildLabs, LAB_XP } from "./labs";
+import { buildLabs, LAB_XP, checkLabTerminal } from "./labs";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
@@ -62,7 +62,7 @@ function publicContent() {
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
     videos: VIDEOS,
-    labs: LABS,
+    labs: LABS.map((l:any)=>({...l, terminal:{...l.terminal, checks:undefined}})),
     pyqLinks: PYQ_LINKS,
     pyqArchive: PYQ_ARCHIVE,
     formulas: FORMULAS,
@@ -336,6 +336,22 @@ export function createApp(db: Db) {
       return json({ ok: true, correct, total: list.length, results, ...(await stateFor(user)) });
     }
 
+    if (path === "/api/labs/check" && req.method === "POST") {
+      const { labId, code } = await body();
+      const lab = LAB_INDEX.get(String(labId));
+      if (!lab) return err("Lab not found.", 404);
+      const { checks, passed } = checkLabTerminal(lab, String(code || ""));
+      if (passed) {
+        await db.query(
+          `INSERT INTO lab_progress (user_id, lab_id, done, updated_at) VALUES ($1,$2,1,now())
+           ON CONFLICT (user_id, lab_id) DO UPDATE SET done = 1, updated_at = now()`,
+          [user.id, lab.id]);
+        await awardXp(user.id, `lab:${lab.id}`, LAB_XP); await markActivity(user.id);
+      }
+      return json({ ok:true, passed, checks, expected: lab.terminal.expected,
+        hint: passed ? `🎉 Lab passed! Marked complete, +${LAB_XP} XP (once per lab).` : "Missing steps are marked ❌. Fix those lines and Run / Check again. Hint: " + lab.terminal.hint,
+        ...(await stateFor(user)) });
+    }
     if (path === "/api/labs/complete" && req.method === "POST") {
       const { labId, done } = await body();
       const lab = LAB_INDEX.get(String(labId));
