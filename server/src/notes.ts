@@ -446,7 +446,7 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     body.newPage("Lab Programs - Full Programs");
     toc.push({ title: "Appendix: Lab Programs (Full Programs)", page: tocPage(), level: 0 });
     body.heading("Appendix: Lab Programs (Full Programs)", 1);
-    body.para("Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.", { spaceAfter: 10 });
+    body.para("Required lab subjects only: Data Structures, DBMS, Operating Systems and Digital Circuits (40 labs). Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.", { spaceAfter: 10 });
     subjects.forEach((sub: any, si: number) => {
       const subLabs = labs.filter((l: any) => l.subjectId === sub.id);
       if (!subLabs.length) return;
@@ -518,7 +518,7 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
   }
   front.gap(6);
   front.line(MARGIN, MARGIN + 120, front.y, TEAL, 2.5); front.gap(22);
-  front.para("All 10 subjects  |  50 modules  |  95 full lab programs  |  Textbook references  |  Formula sheet",
+  front.para(`All ${subjects.length} subjects  |  ${subjects.reduce((n:any,s:any)=>n+s.modules.length,0)} modules  |  ${labs.length} full lab programs  |  Textbook references  |  Formula sheet`,
     { size: 11.5, color: GREY, spaceAfter: 26 });
   front.table(["Subject", "Code"],
     subjects.map((s: any, i: number) => [`${i + 1}. ${s.name}`, s.code]),

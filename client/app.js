@@ -131,7 +131,7 @@ function homeView() {
   <div class="card"><h3>🎬 Video References</h3><p>Free videos for main subjects with Watch-for notes, play in same screen.</p><a class="btn" href="#/videos">Watch</a></div>
   <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
   <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
-  <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).length}/${(CONTENT.labs||[]).length} labs done. Syllabus PDF lab list, aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
+  <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).filter(id=>(CONTENT.labs||[]).some(l=>l.id===id)).length}/${(CONTENT.labs||[]).length} labs done. Required lab subjects only: DS, DBMS, OS, Digital. Aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
   <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>`;
 }
@@ -150,9 +150,9 @@ function subjectView(id) {
     <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${done ? "Completed" : "Ready to learn"}</span></div>
     <a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
   }).join("")}
-  <h2>${s.id==="linear-algebra"?"Tutorials":"Lab Programs / Practicals"}</h2>
+  ${(s.labs&&s.labs.length)?`<h2>Lab Programs / Practicals</h2>
   <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open a lab for left question + right compiler, full program, sample output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
-  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>
+  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`:""}
   <h2>📖 Textbook References</h2>
   <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF. Legal links only — Free PDF / Publisher / Library.</p>${referencesHtml(s)}</div>`;
 }
@@ -411,14 +411,15 @@ function referencesView(){
 }
 function labsView(subjectId){
   const labs=CONTENT.labs||[];
-  const done=new Set(ME.labsDone||[]);
+  const labSubjects=CONTENT.subjects.filter(s=>labs.some(l=>l.subjectId===s.id));
+  const done=new Set((ME.labsDone||[]).filter(id=>labs.some(l=>l.id===id)));
   const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
   app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
-  <p class="muted">Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change sample values, Run / Check, pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
-  <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Subjects (${labs.length})</a>
-  ${CONTENT.subjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
-  ${CONTENT.subjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
-    <h2>${s.icon} ${esc(s.name)} <span class="muted">(${s.code} · ${labs.filter(l=>l.subjectId===s.id).length} ${s.id==="linear-algebra"?"tutorials":"labs"})</span></h2>
+  <p class="muted">Required lab subjects only: Data Structures, DBMS, Operating Systems, Digital Circuits. Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change sample values, Run / Check, pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
+  <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Lab Subjects (${labs.length})</a>
+  ${labSubjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
+  ${labSubjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
+    <h2>${s.icon} ${esc(s.name)} <span class="muted">(${s.code} · ${labs.filter(l=>l.subjectId===s.id).length} labs)</span></h2>
     <div class="grid">${shown.filter(l=>l.subjectId===s.id).map(l=>`<div class="card">
       <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.language||"")}</span> ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
       <h3>${esc(l.title)}</h3>

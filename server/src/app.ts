@@ -4,7 +4,7 @@ import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
 import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
-import { buildLabs, LAB_XP, checkLabTerminal } from "./labs";
+import { buildLabs, LAB_XP, REQUIRED_LAB_SUBJECT_IDS, checkLabTerminal } from "./labs";
 import { buildNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
@@ -61,6 +61,7 @@ function publicContent() {
   return {
     subjects: SUBJECTS.map((s) => ({
       ...s,
+      labs: REQUIRED_LAB_SUBJECT_IDS.has(s.id) ? (s.labs || []) : [],
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
     videos: VIDEOS,
@@ -147,7 +148,7 @@ export function createApp(db: Db) {
       streak,
       dailyDone: daily.rows[0] ? { correct: daily.rows[0].correct, total: daily.rows[0].total } : null,
       tutorUsedToday: tutor.rows[0]?.count || 0,
-      labsDone: labRows.rows.map((r:any)=>r.lab_id),
+      labsDone: labRows.rows.map((r:any)=>r.lab_id).filter((id:string)=>LAB_INDEX.has(id)),
       codeDone: codeXp.rows.map((r:any)=>String(r.event_key).slice(5)),
       mockBest: Object.fromEntries(mock.rows.map((r:any)=>[r.subject_id,{best:r.best_score,total:r.total,attempts:r.attempts}])),
     };

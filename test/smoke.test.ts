@@ -25,8 +25,8 @@ check("every module has summary/example/concepts/worked/practice/questions",
   SUBJECTS.every((s: any) => s.modules.every((m: any) =>
     m.summary && m.example && m.concepts.length >= 4 && m.worked.steps.length >= 3 &&
     m.practice.length >= 3 && m.questions.length >= 3)));
-check("every subject has 8 quiz + 8 flashcards + labs",
-  SUBJECTS.every((s: any) => s.quiz.length === 8 && s.flashcards.length === 8 && s.labs.length >= 5));
+check("every subject has 8 quiz + 8 flashcards",
+  SUBJECTS.every((s: any) => s.quiz.length === 8 && s.flashcards.length === 8));
 check("quiz answers valid", SUBJECTS.every((s: any) => s.quiz.every((q: any) =>
   q.options.length === 4 && q.answer >= 0 && q.answer <= 3)));
 
@@ -167,11 +167,12 @@ const pyqRes = await res.json();
 check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
 
 // Labs from shared syllabus PDF
-check("labs total 95 from PDF (61 main + 34 new)", Array.isArray(c2.labs) && c2.labs.length===95, `got ${c2.labs?.length}`);
+check("labs total 40 required only (DS 9 + DBMS 11 + OS 11 + Digital 9)", Array.isArray(c2.labs) && c2.labs.length===40, `got ${c2.labs?.length}`);
 const labCounts=Object.fromEntries(SUBJECTS.map((s:any)=>[s.id,c2.labs.filter((l:any)=>l.subjectId===s.id).length]));
 check("lab counts per subject",
-  labCounts["linear-algebra"]===15&&labCounts["data-structures"]===9&&labCounts["dbms"]===11&&labCounts["operating-systems"]===11&&labCounts["digital-circuits"]===9&&labCounts["entrepreneurial-mindset"]===6&&labCounts["engineering-explorations"]===8&&labCounts["exploring-science"]===12&&labCounts["constitution-ethics"]===5&&labCounts["yoga-wellbeing"]===9,
+  labCounts["data-structures"]===9&&labCounts["dbms"]===11&&labCounts["operating-systems"]===11&&labCounts["digital-circuits"]===9&&["linear-algebra","entrepreneurial-mindset","engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>labCounts[id]===0),
   JSON.stringify(labCounts));
+check("non-lab subjects keep lessons/quiz/references, labs hidden in content", ["linear-algebra","entrepreneurial-mindset","engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>{const x=c2.subjects.find((y:any)=>y.id===id);return x&&x.modules.length===5&&x.quiz.length===8&&x.flashcards.length===8&&(!x.labs||x.labs.length===0)&&c2.references[id];})&&clientJs.includes("labSubjects")&&clientJs.includes("Required lab subjects only"));
 check("every lab aim steps expected viva", c2.labs.every((l:any)=>l.title&&l.aim&&l.steps.length>=3&&l.expected&&l.viva.length>=2));
 check("client labs page/menu/home", clientJs.includes("labsView")&&clientJs.includes("#/labs")&&clientJs.includes("Labs & Practicals"));
 const xpBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
@@ -182,6 +183,8 @@ res=await req("/api/labs/complete",{body:{labId:"data-structures:8",done:true}},
 check("lab XP only once", (await res.json()).xp===xpBefore+30);
 res=await req("/api/labs/complete",{body:{labId:"nope:1",done:true}},cookieC);
 check("unknown lab rejected", res.status===404);
+res=await req("/api/labs/complete",{body:{labId:"linear-algebra:1",done:true}},cookieC);
+check("removed subject lab rejected", res.status===404);
 
 // In-lab terminal (pattern-checked, pass = complete + XP)
 check("every lab has terminal task/hint/starter/expected, checks not leaked",
@@ -193,7 +196,7 @@ check("DS stack full C program like example", (()=>{const st=c2.labs.find((l:any
 check("leetcode split screen left question right compiler", clientJs.includes("lab-split")&&clientJs.includes("lab-left")&&clientJs.includes("lab-right")&&clientJs.includes("Output Console")&&clientJs.includes("#/lab/"));
 check("references legal links 54 books", (()=>{const all=Object.values(c2.references).flatMap((r:any)=>[...r.textBooks,...r.referenceBooks]);const linked=all.filter((b:any)=>b.link);return all.length===54&&linked.length===51&&all.filter((b:any)=>b.linkType==="Free PDF").length===2&&linked.every((b:any)=>/^https?:\/\//.test(b.link)&&["Free PDF","Publisher","Library"].includes(b.linkType))&&!linked.some((b:any)=>/pdfdrive|oceanofpdf|z-lib|scribd|dokumen/i.test(b.link))&&clientJs.includes("Search in college library")&&clientJs.includes("Free PDF");})());
 check("references all subjects from syllabus PDF", c2.references&&SUBJECTS.every((x:any)=>c2.references[x.id]&&Array.isArray(c2.references[x.id].textBooks)&&Array.isArray(c2.references[x.id].referenceBooks))&&clientJs.includes("referencesView")&&clientJs.includes("Textbook References")&&clientJs.includes("Not listed in syllabus PDF"));
-check("notes pdf includes full lab programs + references appendix", pdfText.includes("Appendix: Lab Programs")&&pdfText.includes("Full Program")&&pdfText.includes("Textbook References")&&pdfText.includes("Sample Output"));
+check("notes pdf includes 40 required lab programs + references appendix, no other labs", pdfText.includes("Appendix: Lab Programs")&&pdfText.includes("40 full lab programs")&&pdfText.includes("Full Program")&&pdfText.includes("Textbook References")&&pdfText.includes("Sample Output")&&!pdfText.includes("95 full lab programs"));
 const xpLabBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
 res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
 const labCheck=await res.json();

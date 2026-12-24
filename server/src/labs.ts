@@ -1,5 +1,7 @@
-// Lab / tutorial / practical list exactly as in the shared RVU Semester II syllabus PDF.
+// Required lab subjects only (user choice 2026-12-24): DS, DBMS, OS, Digital.
+// Other subjects keep lessons/quizzes/references, but no labs/tutorials are shown.
 // Titles live in content-parts/*.json (labs arrays); detail is generated here in simple English.
+export const REQUIRED_LAB_SUBJECT_IDS = new Set(["data-structures", "dbms", "operating-systems", "digital-circuits"]);
 export const LAB_XP = 30;
 import { LAB_PROGRAMS_A } from "./lab-programs-a";
 import { LAB_PROGRAMS_B } from "./lab-programs-b";
@@ -108,10 +110,10 @@ const GUIDES: Record<string, { steps: string[]; expected: string; viva: [string,
 };
 
 export function buildLabs(subjects: any[]) {
-  return subjects.flatMap((s) =>
+  return subjects.filter((s) => REQUIRED_LAB_SUBJECT_IDS.has(s.id)).flatMap((s) =>
     (s.labs || []).map((title: string, i: number) => {
       const g = GUIDES[s.id] || GUIDES["data-structures"];
-      const kind = s.id === "linear-algebra" ? "Tutorial" : "Lab / Practical";
+      const kind = "Lab / Practical";
       const prog = LAB_PROGRAMS[`${s.id}:${i + 1}`] || {};
       const term = labTerminal(s.id, title, i);
       return {
