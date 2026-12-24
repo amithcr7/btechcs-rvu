@@ -6,6 +6,7 @@ import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
 import { buildLabs, LAB_XP, checkLabTerminal } from "./labs";
 import { buildNotesPdf } from "./notes";
+import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
@@ -63,6 +64,7 @@ function publicContent() {
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
     videos: VIDEOS,
+    references: REFERENCES,
     labs: LABS.map((l:any)=>({...l, terminal:{...l.terminal, checks:undefined}})),
     pyqLinks: PYQ_LINKS,
     pyqArchive: PYQ_ARCHIVE,
@@ -163,7 +165,7 @@ export function createApp(db: Db) {
     if (path === "/api/content" && req.method === "GET") return json({ ok: true, ...publicContent() });
 
     if (path === "/api/notes.pdf" && req.method === "GET") {
-      const { pdf } = buildNotesPdf(SUBJECTS, FORMULAS as [string, string][], (extra as any).studyPlan);
+      const { pdf } = buildNotesPdf(SUBJECTS, FORMULAS as [string, string][], (extra as any).studyPlan, LABS, REFERENCES);
       return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=btech-hons-rvu-semester2-notes.pdf"}});
     }
 

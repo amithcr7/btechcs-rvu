@@ -31,7 +31,7 @@ function renderDrawer() {
   const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
     `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
     `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
-    `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`,
+    `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`, `<a href="#/references">📖 Textbook References</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
     `<h3>Subjects</h3>`,
     ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
@@ -151,8 +151,10 @@ function subjectView(id) {
     <a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
   }).join("")}
   <h2>${s.id==="linear-algebra"?"Tutorials":"Lab Programs / Practicals"}</h2>
-  <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open Labs for aim, steps, expected output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
-  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`;
+  <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open a lab for left question + right compiler, full program, sample output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
+  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>
+  <h2>📖 Textbook References</h2>
+  <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF.</p>${referencesHtml(s)}</div>`;
 }
 
 function lessonView(id) {
@@ -394,53 +396,93 @@ function pyqView(){
   }
 }
 
+
+function referencesHtml(s){
+  const r=(CONTENT.references||{})[s.id]||{};
+  const list=(arr)=>arr&&arr.length?`<ol>${arr.map(b=>`<li>${esc(b)}</li>`).join("")}</ol>`:`<p class="muted">Not listed in syllabus PDF.</p>`;
+  return `<h3>📕 Text Books</h3>${list(r.textBooks)}<h3>📗 Reference Books</h3>${list(r.referenceBooks)}${r.note?`<p class="muted">${esc(r.note)}</p>`:""}`;
+}
+function referencesView(){
+  app.innerHTML=`<h1>📖 Textbook References</h1>
+  <p class="muted">Text Books + Reference Books exactly as listed in the shared RVU syllabus PDFs. If a subject lists none, it says Not listed in syllabus PDF — nothing invented.</p>
+  ${CONTENT.subjects.map(s=>`<div class="card" style="margin:12px 0"><h2>${s.icon} ${esc(s.name)} <span class="muted">(${esc(s.code)})</span></h2>${referencesHtml(s)}</div>`).join("")}`;
+}
 function labsView(subjectId){
   const labs=CONTENT.labs||[];
   const done=new Set(ME.labsDone||[]);
   const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
   app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
-  <p class="muted">Exact lab / tutorial list from shared RVU Semester II syllabus PDF. All open, no lock. Practice in the terminal inside each lab: pass = mark complete +30 XP once, saved to your account. <b>${done.size}/${labs.length} done</b></p>
+  <p class="muted">Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change sample values, Run / Check, pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
   <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Subjects (${labs.length})</a>
   ${CONTENT.subjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
   ${CONTENT.subjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
     <h2>${s.icon} ${esc(s.name)} <span class="muted">(${s.code} · ${labs.filter(l=>l.subjectId===s.id).length} ${s.id==="linear-algebra"?"tutorials":"labs"})</span></h2>
-    ${shown.filter(l=>l.subjectId===s.id).map(l=>`<div class="card" style="margin:12px 0">
-      <span class="pill">${esc(l.kind)} ${l.number}</span> ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
+    <div class="grid">${shown.filter(l=>l.subjectId===s.id).map(l=>`<div class="card">
+      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.language||"")}</span> ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
       <h3>${esc(l.title)}</h3>
-      <details><summary><b>Open aim, steps, expected output & viva</b></summary>
-        <p><b>🎯 Aim:</b> ${esc(l.aim)}</p>
-        <h4>Steps</h4><ol>${l.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
-        <p><b>✅ Expected output:</b> ${esc(l.expected)}</p>
-        <h4>Viva Q&A</h4>${l.viva.map(v=>`<details><summary>${esc(v.q)}</summary><p>${esc(v.a)}</p></details>`).join("")}
-        <h4>💻 Practice Terminal — do this lab here</h4>
-        <p><b>Task:</b> ${esc(l.terminal.task)}</p>
-        <details><summary>💡 Hint (simple steps)</summary><p>${esc(l.terminal.hint)}</p></details>
-        <p class="muted">Expected output: <code>${esc(l.terminal.expected)}</code><br>Simulated terminal: your code is pattern-checked, not run on a real server. Pass = lab marked complete +30 XP (once).</p>
-        <div class="terminal lab-terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-lab:~$ lab ${esc(l.id)}</div>
-        <textarea rows="9" spellcheck="false" data-lab-code="${esc(l.id)}" aria-label="Lab terminal code">${esc(l.terminal.starter)}</textarea></div>
-        <button class="btn good" data-lab-check="${esc(l.id)}">▶ Run / Check</button>
-        <div data-lab-msg="${esc(l.id)}"></div>
-      </details>
-      <button class="btn ${done.has(l.id)?"secondary":"good"}" data-lab="${esc(l.id)}" data-done="${done.has(l.id)?"0":"1"}">${done.has(l.id)?"✅ Completed (tap to undo)":"Mark Complete (+30 XP)"}</button>
-    </div>`).join("")}`).join("")}
-  <div id="labMsg"></div>`;
-  app.querySelectorAll("[data-lab-check]").forEach(b=>b.onclick=async()=>{
-    const id=b.dataset.labCheck;
-    const box=app.querySelector(`[data-lab-code="${id}"]`);
-    const msg=app.querySelector(`[data-lab-msg="${id}"]`);
-    b.disabled=true; msg.innerHTML=`<p class="muted">Checking...</p>`;
+      <p class="muted">Aim, algorithm, full program, sample input/output, viva + compiler.</p>
+      <a class="btn good" href="#/lab/${esc(l.id)}">▶ Open Lab — Question + Compiler</a>
+    </div>`).join("")}</div>`).join("")}`;
+}
+function labDetailView(id){
+  const l=(CONTENT.labs||[]).find(x=>x.id===id); if(!l)return notFound();
+  const done=(ME.labsDone||[]).includes(l.id);
+  const labs=CONTENT.labs||[]; const idx=labs.findIndex(x=>x.id===id);
+  const prev=labs[idx-1], next=labs[idx+1];
+  app.innerHTML=`<p><a href="#/labs/${esc(l.subjectId)}">← ${esc(l.subjectName)} Labs</a>
+  ${prev?` · <a href="#/lab/${esc(prev.id)}">← Prev Lab</a>`:""} ${next?` · <a href="#/lab/${esc(next.id)}">Next Lab →</a>`:""}</p>
+  <div class="lab-split">
+    <section class="lab-left card">
+      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.subjectName)} ${esc(l.code)}</span> ${done?'<span class="pill">✅ Completed</span>':''}
+      <h1 class="lab-title">${esc(l.title)}</h1>
+      <h3>🎯 Aim / Question</h3><p>${esc(l.aim)}</p>
+      <p><b>Task:</b> ${esc(l.terminal.task)}</p>
+      <h3>🧭 Algorithm (step by step)</h3><ol>${(l.algorithm||l.steps).map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
+      <h3>📥 Sample Input</h3><pre class="lab-io">${esc(l.sampleInput||"—")}</pre>
+      <h3>📤 Sample Output</h3><pre class="lab-io">${esc(l.sampleOutput||l.expected)}</pre>
+      <h3>📖 Explanation (line groups, simple English)</h3><ul>${(l.explanation||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+      <details><summary>💡 Hint</summary><p>${esc(l.terminal.hint)}</p></details>
+      <h3>🎤 Viva Q&A</h3>${l.viva.map(v=>`<details><summary>${esc(v.q)}</summary><p>${esc(v.a)}</p></details>`).join("")}
+      <p><button class="btn ${done?"secondary":"good"}" id="labComplete">${done?"✅ Completed (tap to undo)":"Mark Complete (+30 XP)"}</button></p>
+    </section>
+    <section class="lab-right">
+      <div class="terminal lab-terminal">
+        <div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-lab:~$ lab ${esc(l.id)} · ${esc(l.language||"")}</div>
+        <div class="lab-toolbar">
+          <button class="btn secondary" id="labCopy">📋 Copy Full Program</button>
+          <button class="btn secondary" id="labReset">↺ Reset Program</button>
+          <button class="btn good" id="labRun">▶ Run / Check</button>
+        </div>
+        <textarea rows="30" spellcheck="false" id="labCode" aria-label="Lab compiler editor">${esc(l.terminal.starter)}</textarea>
+      </div>
+      <div class="lab-console"><h3>🖥️ Output Console</h3>
+        <pre class="lab-io" id="labOutput">Expected output:
+${esc(l.sampleOutput||l.terminal.expected)}
+
+Change at least 2 sample-value lines to your own values, then press ▶ Run / Check.
+Simulated compiler: code is pattern-checked step by step, not run on a real server.</pre>
+        <div id="labMsg"></div>
+      </div>
+    </section>
+  </div>`;
+  const box=document.getElementById("labCode"), msg=document.getElementById("labMsg"), out=document.getElementById("labOutput");
+  document.getElementById("labReset").onclick=()=>{box.value=l.terminal.starter;msg.innerHTML="";};
+  document.getElementById("labCopy").onclick=async()=>{try{await navigator.clipboard.writeText(box.value);msg.innerHTML='<div class="success">Program copied ✅ Paste in your record / compiler.</div>';}catch{box.select();msg.innerHTML='<div class="success">Selected — press Ctrl+C to copy.</div>';}};
+  document.getElementById("labRun").onclick=async()=>{
+    const b=document.getElementById("labRun"); b.disabled=true; out.textContent="Running checks...";
     try{
-      const r=await post("/api/labs/check",{labId:id,code:box.value});
+      const r=await post("/api/labs/check",{labId:l.id,code:box.value});
       ME={...ME,...r};renderDrawer();
-      msg.innerHTML=`<div class="${r.passed?"success":"error"}">${esc(r.hint)}<ul>${r.checks.map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.label)}</li>`).join("")}</ul>Expected output: <code>${esc(r.expected)}</code></div>`;
-      if(r.passed){const mb=app.querySelector(`[data-lab="${id}"]`); if(mb){mb.textContent="✅ Completed (tap to undo)";mb.dataset.done="0";mb.className="btn secondary";}}
-    }catch(e){msg.innerHTML=`<div class="error">${esc(e.message)}</div>`}
+      out.textContent=(r.passed?"✅ PASS — Lab complete +30 XP (once)\n\n":"❌ Not yet — fix ❌ steps below\n\n")+r.checks.map(x=>(x.ok?"✅ ":"❌ ")+x.label).join("\n")+"\n\nExpected output:\n"+r.expected;
+      msg.innerHTML=`<div class="${r.passed?"success":"error"}">${esc(r.hint)}</div>`;
+      if(r.passed){const mb=document.getElementById("labComplete");mb.textContent="✅ Completed (tap to undo)";}
+    }catch(e){out.textContent="Error: "+e.message;}
     b.disabled=false;
-  });
-  app.querySelectorAll("[data-lab]").forEach(b=>b.onclick=async()=>{
-    try{ME={...ME,...(await post("/api/labs/complete",{labId:b.dataset.lab,done:b.dataset.done==="1"}))};renderDrawer();route();}
-    catch(e){document.getElementById("labMsg").innerHTML=`<div class="error">${esc(e.message)}</div>`}
-  });
+  };
+  document.getElementById("labComplete").onclick=async()=>{
+    try{ME={...ME,...(await post("/api/labs/complete",{labId:l.id,done:!((ME.labsDone||[]).includes(l.id))}))};renderDrawer();route();}
+    catch(e){msg.innerHTML=`<div class="error">${esc(e.message)}</div>`;}
+  };
 }
 function codingView(){
   const list=CONTENT.coding||[];
@@ -523,9 +565,11 @@ function route() {
   if (parts[0] === "videos") return videosView();
   if (parts[0] === "mock") return mockView();
   if (parts[0] === "pyq") return pyqView();
+  if (parts[0] === "lab") return labDetailView(decodeURIComponent(parts[1]||""));
   if (parts[0] === "labs") return labsView(parts[1]);
   if (parts[0] === "coding" && parts[1]) return codingOneView(parts[1]);
   if (parts[0] === "coding") return codingView();
+  if (parts[0] === "references") return referencesView();
   if (parts[0] === "formula") return formulaView();
   return notFound();
 }

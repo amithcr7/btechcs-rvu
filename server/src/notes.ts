@@ -199,6 +199,34 @@ class Doc {
     }
   }
 
+  // Code block: preserve indentation, Courier, split long lines by characters.
+  codeBlock(title: string, code: string) {
+    const size = 8, leading = 10.5, maxChars = 92;
+    const lines: string[] = [];
+    for (const raw of String(code || "").split("\n")) {
+      const clean = raw.replace(/\t/g, "    ").replace(/[^\x20-\x7E]/g, " ");
+      if (clean.length <= maxChars) lines.push(clean);
+      else for (let i = 0; i < clean.length; i += maxChars) lines.push((i ? "    " : "") + clean.slice(i, i + maxChars));
+    }
+    let remaining = lines; let first = true;
+    while (first || remaining.length) {
+      const titleH = first && title ? 18 : 6;
+      const avail = this.y - BOTTOM;
+      const maxLines = Math.max(1, Math.floor((avail - titleH - 12) / leading));
+      const chunk = remaining.slice(0, maxLines); remaining = remaining.slice(chunk.length);
+      const h = titleH + chunk.length * leading + 12;
+      this.rect(MARGIN, this.y + 4, CONTENT_W, h, "0.96 0.97 0.99", BORDER);
+      let cy = this.y - 10;
+      if (first && title) { this.text(title, MARGIN + 12, cy, 10.5, "F2", NAVY); cy -= 18; } else cy -= 2;
+      for (const ln of chunk) {
+        if (ln.trim()) this.raw(`BT /F3 ${size} Tf ${BLACK} rg ${MARGIN + 12} ${cy.toFixed(1)} Td (${esc(ln)}) Tj ET`);
+        cy -= leading;
+      }
+      this.y -= h + 8; first = false;
+      if (remaining.length) this.newPage();
+    }
+  }
+
   // Standard table: header row shaded navy/white text, zebra rows, borders.
   table(headers: string[], rows: string[][], colWidths: number[], opts: { size?: number; monoCols?: number[] } = {}) {
     const size = opts.size ?? 10;
@@ -327,7 +355,7 @@ function examTips(subject: any, m: any): string[] {
 
 interface TocEntry { title: string; page: number; level: 0 | 1 }
 
-export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any): { pdf: string; pages: number } {
+export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any, labs: any[] = [], references: Record<string, any> = {}): { pdf: string; pages: number } {
   // ---- Body first (formula sheet, subjects, study plan) so TOC page
   // numbers are exact. Front matter is a fixed 4 pages:
   // 1 cover, 2 how-to-use, 3-4 contents.
@@ -414,6 +442,54 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     });
   });
 
+  if (labs?.length) {
+    body.newPage("Lab Programs - Full Programs");
+    toc.push({ title: "Appendix: Lab Programs (Full Programs)", page: tocPage(), level: 0 });
+    body.heading("Appendix: Lab Programs (Full Programs)", 1);
+    body.para("Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.", { spaceAfter: 10 });
+    subjects.forEach((sub: any, si: number) => {
+      const subLabs = labs.filter((l: any) => l.subjectId === sub.id);
+      if (!subLabs.length) return;
+      body.newPage(`${sub.name} - Lab Programs`);
+      toc.push({ title: `Lab Programs: ${sub.name} (${sub.code})`, page: tocPage(), level: 1 });
+      body.heading(`${sub.name} (${sub.code}) - Lab Programs`, 2);
+      subLabs.forEach((l: any) => {
+        body.label = `${sub.name} Lab ${l.number}`;
+        body.ensure(140);
+        body.heading(`Lab ${si + 1}.${l.number}: ${cleanText(l.title)}`, 3);
+        body.para(l.aim, { prefix: "Aim:", spaceAfter: 6 });
+        body.heading("Algorithm", 3);
+        (l.algorithm || l.steps || []).forEach((a: string, i: number) => body.para(a, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 2 }));
+        body.heading(`Full Program (${l.language || "Worked format"})`, 3);
+        body.codeBlock("", l.program || "");
+        if (l.sampleInput) { body.heading("Sample Input", 3); body.codeBlock("", l.sampleInput); }
+        body.heading("Sample Output", 3); body.codeBlock("", l.sampleOutput || l.expected || "");
+        if (l.explanation?.length) { body.heading("Explanation", 3); l.explanation.forEach((e: string) => body.bullet(e)); }
+        body.heading("Viva Q&A", 3);
+        (l.viva || []).forEach((v: any) => { body.para(v.q, { prefix: "Q.", font: "F2", spaceAfter: 1 }); body.para(v.a, { prefix: "Ans.", indent: 14, spaceAfter: 5 }); });
+        body.gap(8); body.line(MARGIN, MARGIN + CONTENT_W, body.y + 6, BORDER, 0.9); body.gap(12);
+      });
+    });
+  }
+
+  if (references && Object.keys(references).length) {
+    body.newPage("Textbook References");
+    toc.push({ title: "Appendix: Textbook References (from Syllabus PDF)", page: tocPage(), level: 0 });
+    body.heading("Appendix: Textbook References", 1);
+    body.para("Text Books and Reference Books exactly as listed in the shared RVU syllabus PDFs. If a subject lists none, it says Not listed in syllabus PDF.", { spaceAfter: 10 });
+    subjects.forEach((sub: any) => {
+      const r = references[sub.id] || {};
+      body.heading(`${sub.name} (${sub.code})`, 2);
+      body.heading("Text Books", 3);
+      if (r.textBooks?.length) r.textBooks.forEach((b: string, i: number) => body.para(b, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+      else body.para("Not listed in syllabus PDF.", { font: "F4", color: GREY });
+      body.heading("Reference Books", 3);
+      if (r.referenceBooks?.length) r.referenceBooks.forEach((b: string, i: number) => body.para(b, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+      else body.para("Not listed in syllabus PDF.", { font: "F4", color: GREY });
+      if (r.note) body.para(r.note, { font: "F4", color: GREY });
+    });
+  }
+
   if (studyPlan?.weeks?.length) {
     body.newPage("14-Week Study Plan");
     toc.push({ title: "Appendix: 14-Week Study Plan", page: tocPage(), level: 0 });
@@ -442,7 +518,7 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
   }
   front.gap(6);
   front.line(MARGIN, MARGIN + 120, front.y, TEAL, 2.5); front.gap(22);
-  front.para("All 10 subjects  |  50 modules  |  Formula sheet  |  Worked examples  |  Practice questions with answers",
+  front.para("All 10 subjects  |  50 modules  |  95 full lab programs  |  Textbook references  |  Formula sheet",
     { size: 11.5, color: GREY, spaceAfter: 26 });
   front.table(["Subject", "Code"],
     subjects.map((s: any, i: number) => [`${i + 1}. ${s.name}`, s.code]),

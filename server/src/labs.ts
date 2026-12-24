@@ -1,6 +1,10 @@
 // Lab / tutorial / practical list exactly as in the shared RVU Semester II syllabus PDF.
 // Titles live in content-parts/*.json (labs arrays); detail is generated here in simple English.
 export const LAB_XP = 30;
+import { LAB_PROGRAMS_A } from "./lab-programs-a";
+import { LAB_PROGRAMS_B } from "./lab-programs-b";
+import { LAB_PROGRAMS_C } from "./lab-programs-c";
+export const LAB_PROGRAMS: Record<string, any> = { ...LAB_PROGRAMS_A, ...LAB_PROGRAMS_B, ...LAB_PROGRAMS_C };
 
 const GUIDES: Record<string, { steps: string[]; expected: string; viva: [string, string][] }> = {
   "linear-algebra": {
@@ -108,6 +112,8 @@ export function buildLabs(subjects: any[]) {
     (s.labs || []).map((title: string, i: number) => {
       const g = GUIDES[s.id] || GUIDES["data-structures"];
       const kind = s.id === "linear-algebra" ? "Tutorial" : "Lab / Practical";
+      const prog = LAB_PROGRAMS[`${s.id}:${i + 1}`] || {};
+      const term = labTerminal(s.id, title, i);
       return {
         id: `${s.id}:${i + 1}`,
         subjectId: s.id,
@@ -125,7 +131,16 @@ export function buildLabs(subjects: any[]) {
           ...g.viva.map(([q, a]) => ({ q, a })),
         ],
         xp: LAB_XP,
-        terminal: labTerminal(s.id, title, i),
+        language: prog.language || "Worked format",
+        algorithm: prog.algorithm || g.steps,
+        program: prog.program || "",
+        sampleInput: prog.sampleInput || "",
+        sampleOutput: prog.sampleOutput || g.expected,
+        explanation: prog.explanation || [],
+        terminal: { ...term,
+          task: term.task + " Full program is loaded in the compiler (right panel). Read it, change at least 2 sample-value lines to your own values, then Run / Check.",
+          starter: prog.program || term.starter,
+          expected: prog.sampleOutput || term.expected },
       };
     })
   );
@@ -366,11 +381,16 @@ export function checkLabTerminal(lab: any, code: string) {
   // Ignore unchanged starter lines so comment keywords alone cannot pass;
   // the student must add or fill in their own lines.
   const starterLines = new Set(String(lab.terminal.starter || "").split("\n").map((l: string) => l.trim().toLowerCase()).filter((l: string) => /^(#|\/\/|--|\/\*)/.test(l)));
-  const text = String(code || "").split("\n")
+  const codeLines = String(code || "").split("\n");
+  const starterAll = new Set(String(lab.terminal.starter || "").split("\n").map((l: string) => l.trim().toLowerCase()));
+  const changed = codeLines.filter((l) => l.trim() && !starterAll.has(l.trim().toLowerCase())).length;
+  const fullProgramLoaded = String(lab.terminal.starter || "").split("\n").length >= 15;
+  const text = codeLines
     .filter((l) => !starterLines.has(l.trim().toLowerCase()))
     .join("\n").toLowerCase();
   const checks = (lab.terminal.checks as LabCheck[]).map(([pattern, label]) => ({
     label, ok: new RegExp(pattern, "i").test(text),
   }));
+  if (fullProgramLoaded && codeLines.length >= 15) checks.push({ label: "changed at least 2 lines to your own sample values (do not submit unchanged program)", ok: changed >= 2 });
   return { checks, passed: checks.every((c) => c.ok) };
 }

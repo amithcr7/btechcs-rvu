@@ -186,7 +186,13 @@ check("unknown lab rejected", res.status===404);
 // In-lab terminal (pattern-checked, pass = complete + XP)
 check("every lab has terminal task/hint/starter/expected, checks not leaked",
   c2.labs.every((l:any)=>l.terminal&&l.terminal.task&&l.terminal.hint&&l.terminal.starter!==undefined&&l.terminal.expected&&l.terminal.checks===undefined));
-check("client lab terminal UI", clientJs.includes("data-lab-check")&&clientJs.includes("@btech-lab")&&clientJs.includes("Run / Check")&&clientJs.includes("/api/labs/check"));
+check("client lab terminal UI", clientJs.includes("labDetailView")&&clientJs.includes("@btech-lab")&&clientJs.includes("Run / Check")&&clientJs.includes("/api/labs/check"));
+check("every lab full program algorithm sample explanation", c2.labs.every((l:any)=>l.program&&l.program.split("\n").length>=18&&l.algorithm.length>=4&&l.sampleInput&&l.sampleOutput&&l.explanation.length>=3&&l.terminal.starter===l.program),
+  JSON.stringify(c2.labs.filter((l:any)=>!l.program||l.program.split("\n").length<18).map((l:any)=>l.id)));
+check("DS stack full C program like example", (()=>{const st=c2.labs.find((l:any)=>l.id==="data-structures:3");return st.program.includes("#include <stdio.h>")&&st.program.includes("#define MAX")&&/overflow/i.test(st.program)&&/underflow/i.test(st.program);})());
+check("leetcode split screen left question right compiler", clientJs.includes("lab-split")&&clientJs.includes("lab-left")&&clientJs.includes("lab-right")&&clientJs.includes("Output Console")&&clientJs.includes("#/lab/"));
+check("references all subjects from syllabus PDF", c2.references&&SUBJECTS.every((x:any)=>c2.references[x.id]&&Array.isArray(c2.references[x.id].textBooks)&&Array.isArray(c2.references[x.id].referenceBooks))&&clientJs.includes("referencesView")&&clientJs.includes("Textbook References")&&clientJs.includes("Not listed in syllabus PDF"));
+check("notes pdf includes full lab programs + references appendix", pdfText.includes("Appendix: Lab Programs")&&pdfText.includes("Full Program")&&pdfText.includes("Textbook References")&&pdfText.includes("Sample Output"));
 const xpLabBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
 res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
 const labCheck=await res.json();
@@ -202,6 +208,11 @@ check("generic digital lab terminal pass", (await res.json()).passed===true);
 res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:"hello world"}},cookieC);
 const labBad=await res.json();
 check("bad lab code rejected, not completed", labBad.passed===false&&!labBad.labsDone.includes("data-structures:3")&&labBad.checks.some((x:any)=>!x.ok));
+const stackLab=c2.labs.find((l:any)=>l.id==="data-structures:3");
+res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:stackLab.program}},cookieC);
+check("unchanged full program does not pass (must change sample values)", (await res.json()).passed===false);
+res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:stackLab.program+"\n// my values: push 11\n// my values: push 22"}},cookieC);
+check("full program with own lines passes", (await res.json()).passed===true);
 res=await req("/api/labs/check",{body:{labId:"nope:1",code:"x"}},cookieC);
 check("unknown lab check rejected", res.status===404);
 console.log(`\n${passed} passed, ${failed} failed`);
