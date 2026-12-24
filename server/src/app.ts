@@ -8,6 +8,8 @@ import { buildLabs, LAB_XP, REQUIRED_LAB_SUBJECT_IDS, checkLabTerminal } from ".
 import { buildNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
+import { brevoConfig, newEmailCode, sendVerificationEmail, newTotpSecret, verifyTotp,
+  totpOtpauthUrl, totpQrSvg, encryptSecret, decryptSecret } from "./auth-security";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
 export const LABS = buildLabs(SUBJECTS);
@@ -83,14 +85,14 @@ function publicContent() {
   };
 }
 
-export function createApp(db: Db) {
+export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string, code: string) => Promise<void> } = {}) {
   async function currentUser(req: Request) {
     const cookie = req.headers.get("cookie") || "";
     const match = cookie.match(/(?:^|;\s*)session=([a-f0-9]{64})/);
     if (!match) return null;
     const tokenHash = await sha256(match[1]);
     const { rows } = await db.query(
-      `SELECT u.id, u.name, u.email, u.pace_hours FROM auth_sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.id, u.name, u.email, u.pace_hours, u.email_verified_at, u.totp_enabled_at FROM auth_sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = $1 AND s.expires_at > now()`, [tokenHash]);
     return rows[0] || null;
   }
@@ -122,6 +124,45 @@ export function createApp(db: Db) {
   async function clearFails(table: string, email: string) {
     await db.query(`DELETE FROM ${table} WHERE email_hash = $1`, [await sha256(email)]);
   }
+  // Email verification is enforced only when Brevo is configured, so new
+  // signups are never locked out before BREVO_API_KEY/BREVO_SENDER_EMAIL are
+  // set in Render. Once set, unverified users must verify before full access.
+  const emailEnforced = () => !!brevoConfig() || !!opts.sendVerificationEmail;
+  const publicUser = (u: any) => ({
+    id: u.id, name: u.name, email: u.email, paceHours: u.pace_hours, isAdmin: isAdminUser(u),
+    emailVerified: !!u.email_verified_at, emailVerificationEnforced: emailEnforced(),
+    totpEnabled: !!u.totp_enabled_at,
+  });
+  async function issueVerificationCode(user: any): Promise<{ sent: boolean; message: string }> {
+    if (!emailEnforced())
+      return { sent: false, message: "Email verification is not set up yet on the server. You can use the website now; verify later from Profile when it is ready." };
+    const existing = await db.query("SELECT * FROM email_verifications WHERE user_id = $1", [user.id]);
+    const row = existing.rows[0];
+    const now = Date.now();
+    if (row) {
+      const windowAge = now - new Date(row.window_start).getTime();
+      if (windowAge < 3600_000 && row.sent_count >= 5)
+        throw Object.assign(new Error("Too many codes sent. Wait 1 hour and try Resend again."), { status: 429 });
+      if (now - new Date(row.last_sent_at).getTime() < 60_000)
+        throw Object.assign(new Error("Please wait 1 minute before asking for a new code."), { status: 429 });
+    }
+    const code = newEmailCode();
+    const expires = new Date(now + 10 * 60_000).toISOString();
+    const inWindow = row && now - new Date(row.window_start).getTime() < 3600_000;
+    await db.query(
+      `INSERT INTO email_verifications (user_id, code_hash, expires_at, attempts, sent_count, window_start, last_sent_at)
+       VALUES ($1,$2,$3,0,1,now(),now())
+       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at,
+         attempts = 0, sent_count = $4, window_start = $5, last_sent_at = now()`,
+      [user.id, await sha256(code), expires, inWindow ? row.sent_count + 1 : 1,
+       inWindow ? new Date(row.window_start).toISOString() : new Date(now).toISOString()]);
+    try {
+      await (opts.sendVerificationEmail || sendVerificationEmail)(user.email, code);
+    } catch (e: any) {
+      return { sent: false, message: e?.message || "We could not send the email right now. Try Resend in a few minutes." };
+    }
+    return { sent: true, message: "We sent a 6-digit code to your email. It works for 10 minutes." };
+  }
   async function awardXp(userId: number, key: string, xp: number) {
     await db.query("INSERT INTO xp_events (user_id, event_key, xp) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
       [userId, key, xp]);
@@ -147,7 +188,7 @@ export function createApp(db: Db) {
     if (!daySet.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
     while (daySet.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
     return {
-      user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours, isAdmin: isAdminUser(user) },
+      user: publicUser(user),
       progress: Object.fromEntries(progress.rows.map((r: any) => [r.lesson_id, !!r.done])),
       quizzes: Object.fromEntries(quizzes.rows.map((r: any) => [r.subject_id, { best: r.best_score, total: r.total, attempts: r.attempts }])),
       xp: xp.rows[0].total,
@@ -164,7 +205,7 @@ export function createApp(db: Db) {
     const lessonIds = [...LESSON_INDEX.keys()];
     const labIds = LABS.map((l: any) => l.id);
     const { rows } = await db.query(
-      `SELECT u.id, u.name, u.email, u.created_at AS joined_at,
+      `SELECT u.id, u.name, u.email, u.created_at AS joined_at, u.email_verified_at, u.totp_enabled_at,
          COALESCE(x.xp, 0)::int AS xp,
          COALESCE(lp.lessons_done, 0)::int AS lessons_done,
          COALESCE(bp.labs_done, 0)::int AS labs_done,
@@ -209,6 +250,7 @@ export function createApp(db: Db) {
       id: r.id, name: r.name, email: r.email,
       joinedAt: iso(r.joined_at), lastActivityAt: iso(r.last_activity_at),
       xp: r.xp, lessonsDone: r.lessons_done, labsDone: r.labs_done,
+      emailVerified: !!r.email_verified_at, totpEnabled: !!r.totp_enabled_at,
       streak: streakFor(r.id),
     }));
   }
@@ -241,11 +283,14 @@ export function createApp(db: Db) {
       try {
         const { rows } = await db.query(
           `INSERT INTO users (name, email, password_hash, recovery_code_hash, pace_hours)
-           VALUES ($1,$2,$3,$4,$5) RETURNING id, name, email, pace_hours`,
+           VALUES ($1,$2,$3,$4,$5) RETURNING id, name, email, pace_hours, email_verified_at, totp_enabled_at`,
           [String(name).trim(), cleanEmail, await hashSecret(String(password)), await hashSecret(recoveryCode), pace]);
         const token = await startSession(rows[0].id);
         await markActivity(rows[0].id);
-        return json({ ok: true, user: { id: rows[0].id, name: rows[0].name, email: rows[0].email, paceHours: rows[0].pace_hours, isAdmin: isAdminUser(rows[0]) }, recoveryCode },
+        let verification = { sent: false, message: "" };
+        try { verification = await issueVerificationCode(rows[0]); } catch (e: any) { verification = { sent: false, message: e?.message || "" }; }
+        return json({ ok: true, user: publicUser(rows[0]), recoveryCode,
+            needsEmailVerification: emailEnforced(), emailSent: verification.sent, message: verification.message },
           201, { "set-cookie": sessionCookie(token) });
       } catch (e: any) {
         if (String(e?.message || e).includes("unique") || String(e?.code) === "23505")
@@ -266,10 +311,60 @@ export function createApp(db: Db) {
         return err("Wrong email or password.", 401);
       }
       await clearFails("login_attempts", cleanEmail);
+      if (user.totp_enabled_at && user.totp_secret_enc) {
+        const challenge = toHex(crypto.getRandomValues(new Uint8Array(32)));
+        await db.query("DELETE FROM totp_login_challenges WHERE user_id = $1", [user.id]);
+        await db.query(
+          "INSERT INTO totp_login_challenges (token_hash, user_id, expires_at) VALUES ($1,$2,$3)",
+          [await sha256(challenge), user.id, new Date(Date.now() + 5 * 60_000).toISOString()]);
+        return json({ ok: true, needsTotp: true, challengeToken: challenge,
+          message: "Enter the 6-digit code from your authenticator app." });
+      }
       const token = await startSession(user.id);
       await markActivity(user.id);
-      return json({ ok: true, user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours, isAdmin: isAdminUser(user) } },
+      return json({ ok: true, user: publicUser(user),
+          needsEmailVerification: emailEnforced() && !user.email_verified_at },
         200, { "set-cookie": sessionCookie(token) });
+    }
+
+    if (path === "/api/auth/login/totp" && req.method === "POST") {
+      const { challengeToken, code } = await body();
+      const tokenHash = await sha256(String(challengeToken || ""));
+      const { rows } = await db.query(
+        `SELECT c.attempts, c.expires_at, u.* FROM totp_login_challenges c
+         JOIN users u ON u.id = c.user_id WHERE c.token_hash = $1`, [tokenHash]);
+      const row = rows[0];
+      if (!row || new Date(row.expires_at) < new Date())
+        return err("Login code time finished. Please login again.", 401);
+      if (row.attempts >= 5) {
+        await db.query("DELETE FROM totp_login_challenges WHERE token_hash = $1", [tokenHash]);
+        return err("Too many wrong codes. Please login again.", 429);
+      }
+      const secret = await decryptSecret(row.totp_secret_enc);
+      const cleanCode = String(code || "").trim();
+      if (secret && (await verifyTotp(secret, cleanCode))) {
+        await db.query("DELETE FROM totp_login_challenges WHERE token_hash = $1", [tokenHash]);
+        const token = await startSession(row.id);
+        await markActivity(row.id);
+        return json({ ok: true, user: publicUser(row),
+            needsEmailVerification: emailEnforced() && !row.email_verified_at },
+          200, { "set-cookie": sessionCookie(token) });
+      }
+      // Recovery-code fallback: logs in, turns 2FA off, issues a new recovery code.
+      if (await verifySecret(cleanCode.toUpperCase(), row.recovery_code_hash)) {
+        await db.query("DELETE FROM totp_login_challenges WHERE token_hash = $1", [tokenHash]);
+        const nextCode = newRecoveryCode();
+        await db.query(
+          "UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_enabled_at = NULL, recovery_code_hash = $1 WHERE id = $2",
+          [await hashSecret(nextCode), row.id]);
+        const token = await startSession(row.id);
+        await markActivity(row.id);
+        return json({ ok: true, user: publicUser({ ...row, totp_enabled_at: null }), recoveryCode: nextCode,
+            message: "Recovery code used. 2FA is now OFF. Save your new recovery code and turn 2FA on again from Profile." },
+          200, { "set-cookie": sessionCookie(token) });
+      }
+      await db.query("UPDATE totp_login_challenges SET attempts = attempts + 1 WHERE token_hash = $1", [tokenHash]);
+      return err("Wrong code. Check your authenticator app and try again.", 401);
     }
 
     if (path === "/api/auth/reset" && req.method === "POST") {
@@ -322,6 +417,75 @@ export function createApp(db: Db) {
       return err("Not found.", 404);
     }
     if (!user) return err("Please login first.", 401);
+
+    if (path === "/api/auth/email/verify" && req.method === "POST") {
+      if (user.email_verified_at) return json({ ok: true, message: "Email already verified ✅", ...(await stateFor(user)) });
+      const { code } = await body();
+      const { rows } = await db.query("SELECT * FROM email_verifications WHERE user_id = $1", [user.id]);
+      const row = rows[0];
+      if (!row) return err("No code yet. Tap Resend code first.", 400);
+      if (new Date(row.expires_at) < new Date()) return err("Code expired (10 minutes). Tap Resend code for a new one.", 400);
+      if (row.attempts >= 5) return err("Too many wrong codes. Tap Resend code for a new one.", 429);
+      if ((await sha256(String(code || "").trim())) !== row.code_hash) {
+        await db.query("UPDATE email_verifications SET attempts = attempts + 1 WHERE user_id = $1", [user.id]);
+        return err("Wrong code. Check your email and try again.", 401);
+      }
+      await db.query("UPDATE users SET email_verified_at = now() WHERE id = $1", [user.id]);
+      await db.query("DELETE FROM email_verifications WHERE user_id = $1", [user.id]);
+      const fresh = await currentUser(req);
+      return json({ ok: true, message: "Email verified ✅", ...(await stateFor(fresh)) });
+    }
+    if (path === "/api/auth/email/resend" && req.method === "POST") {
+      if (user.email_verified_at) return json({ ok: true, message: "Email already verified ✅" });
+      try {
+        const r = await issueVerificationCode(user);
+        return json({ ok: true, emailSent: r.sent, message: r.message }, r.sent ? 200 : 503);
+      } catch (e: any) { return err(e?.message || "Please wait and try again.", e?.status || 429); }
+    }
+    // Full access gate: unverified new users (when Brevo is configured) can
+    // only verify/resend/logout until their email is verified.
+    if (emailEnforced() && !user.email_verified_at &&
+        !["/api/auth/logout", "/api/auth/email/verify", "/api/auth/email/resend"].includes(path)) {
+      return json({ ok: false, code: "email_unverified",
+        error: "Please verify your email first. We sent a 6-digit code to " + user.email + "." }, 403);
+    }
+    if (path === "/api/auth/totp/setup" && req.method === "POST") {
+      const { password } = await body();
+      const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [user.id]);
+      if (!(await verifySecret(String(password || ""), rows[0].password_hash)))
+        return err("Wrong password.", 401);
+      if (rows[0].totp_enabled_at) return err("2FA is already ON. Turn it off first to set up again.", 409);
+      const secret = newTotpSecret();
+      await db.query("UPDATE users SET totp_pending_enc = $1 WHERE id = $2",
+        [await encryptSecret(secret), user.id]);
+      const otpauthUrl = totpOtpauthUrl(user.email, secret);
+      return json({ ok: true, secret, otpauthUrl, qrSvg: await totpQrSvg(otpauthUrl),
+        message: "Scan the QR code with Google Authenticator / Authy, or type the key manually. Then enter the 6-digit code to turn 2FA ON." });
+    }
+    if (path === "/api/auth/totp/enable" && req.method === "POST") {
+      const { code } = await body();
+      const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [user.id]);
+      const secret = await decryptSecret(rows[0].totp_pending_enc);
+      if (!secret) return err("Start 2FA setup first.", 400);
+      if (!(await verifyTotp(secret, String(code || ""))))
+        return err("Wrong code. Check your authenticator app and try again.", 401);
+      await db.query(
+        "UPDATE users SET totp_secret_enc = totp_pending_enc, totp_pending_enc = NULL, totp_enabled_at = now() WHERE id = $1",
+        [user.id]);
+      const fresh = await currentUser(req);
+      return json({ ok: true, message: "2FA is ON ✅ Next login will ask for the app code.", ...(await stateFor(fresh)) });
+    }
+    if (path === "/api/auth/totp/disable" && req.method === "POST") {
+      const { password } = await body();
+      const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [user.id]);
+      if (!(await verifySecret(String(password || ""), rows[0].password_hash)))
+        return err("Wrong password.", 401);
+      await db.query(
+        "UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_enabled_at = NULL WHERE id = $1",
+        [user.id]);
+      const fresh = await currentUser(req);
+      return json({ ok: true, message: "2FA is OFF.", ...(await stateFor(fresh)) });
+    }
 
     if (path === "/api/auth/logout" && req.method === "POST") {
       const match = (req.headers.get("cookie") || "").match(/(?:^|;\s*)session=([a-f0-9]{64})/);

@@ -1,5 +1,6 @@
 process.env.PBKDF2_ITERATIONS = "1000"; // fast hashing in tests only
-import { connectTestDb } from "../server/src/db";
+import { connectTestDb, migrate } from "../server/src/db";
+import { totpCode } from "../server/src/auth-security";
 import { createApp, SUBJECTS } from "../server/src/app";
 
 let passed = 0, failed = 0;
@@ -241,6 +242,74 @@ res=await req("/api/admin/users.csv",{},cookieAdmin);
 const adminCsv=await res.text();
 check("admin CSV export", res.status===200&&adminCsv.startsWith("Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak")&&adminCsv.includes("two@example.com")&&!adminCsv.includes("pbkdf2"));
 check("client admin page hidden unless isAdmin + search/sort/csv", clientJs.includes("adminView")&&clientJs.includes("ME?.user?.isAdmin")&&clientJs.includes("#/admin")&&clientJs.includes("adminSearch")&&clientJs.includes("data-sort")&&clientJs.includes("Export CSV"));
+
+
+// --- Email verification + 2FA ---
+check("no Brevo env: verification not enforced, signup not locked out",
+  (await (await req("/api/me",{},cookieC)).json()).user.emailVerificationEnforced===false);
+const sentCodes: Record<string,string> = {};
+const handle2 = createApp(db, { sendVerificationEmail: async (email: string, code: string) => { sentCodes[email]=code; } });
+const req2 = (path: string, opts: any = {}, cookie = "") =>
+  handle2(new Request(`http://test${path}`, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  }));
+res = await req2("/api/auth/register",{body:{name:"Verify Me",email:"verify@example.com",password:"verifypassword1",paceHours:2}});
+const regV = await res.json(); const cookieV = cookieOf(res);
+check("register sends 6-digit verification code", res.status===201&&regV.needsEmailVerification===true&&regV.emailSent===true&&/^\d{6}$/.test(sentCodes["verify@example.com"]||""), JSON.stringify(regV));
+check("unverified user flagged in state", (await (await req2("/api/me",{},cookieV)).json()).user.emailVerified===false);
+res = await req2("/api/progress",{body:{lessonId:ds.modules[0].id,done:true}},cookieV);
+check("unverified blocked from full access (403)", res.status===403&&(await res.json()).code==="email_unverified");
+res = await req2("/api/auth/email/verify",{body:{code:"000000"===sentCodes["verify@example.com"]?"111111":"000000"}},cookieV);
+check("wrong verification code rejected", res.status===401);
+res = await req2("/api/auth/email/resend",{body:{}},cookieV);
+check("resend rate-limited (1 min)", res.status===429, `got ${res.status}`);
+res = await req2("/api/auth/email/verify",{body:{code:sentCodes["verify@example.com"]}},cookieV);
+check("correct code verifies email", res.status===200&&(await res.json()).user.emailVerified===true);
+res = await req2("/api/progress",{body:{lessonId:ds.modules[0].id,done:true}},cookieV);
+check("verified user full access", res.status===200);
+// code stored hashed only
+const vRows = await db.query("SELECT code_hash FROM email_verifications WHERE user_id IN (SELECT id FROM users WHERE email='verify@example.com')");
+check("verification code row cleared after verify", vRows.rows.length===0);
+// grandfather migration: pre-existing user verified once, new unverified stays unverified on re-migrate
+await db.query("UPDATE users SET email_verified_at=NULL WHERE email='two@example.com'");
+await db.query("DELETE FROM schema_migrations WHERE name='email_verified_grandfather_v1'");
+await migrate(db);
+let g = await db.query("SELECT email_verified_at FROM users WHERE email='two@example.com'");
+check("grandfather: existing user auto-verified", !!g.rows[0].email_verified_at);
+await db.query("UPDATE users SET email_verified_at=NULL WHERE email='verify@example.com'");
+await migrate(db);
+g = await db.query("SELECT email_verified_at FROM users WHERE email='verify@example.com'");
+check("grandfather runs once only (new unverified not auto-verified)", !g.rows[0].email_verified_at);
+await db.query("UPDATE users SET email_verified_at=now() WHERE email='verify@example.com'");
+// 2FA TOTP
+res = await req2("/api/auth/totp/setup",{body:{password:"wrong-password"}},cookieV);
+check("2FA setup needs correct password", res.status===401);
+res = await req2("/api/auth/totp/setup",{body:{password:"verifypassword1"}},cookieV);
+const setup = await res.json();
+check("2FA setup returns secret + QR svg + otpauth", res.status===200&&/^[A-Z2-7]{32}$/.test(setup.secret||"")&&setup.qrSvg.includes("<svg")&&setup.otpauthUrl.startsWith("otpauth://totp/"), JSON.stringify(setup).slice(0,200));
+const secretRows = await db.query("SELECT totp_pending_enc, totp_secret_enc FROM users WHERE email='verify@example.com'");
+check("TOTP secret encrypted at rest (not plain)", String(secretRows.rows[0].totp_pending_enc).startsWith("v1:")&&!String(secretRows.rows[0].totp_pending_enc).includes(setup.secret));
+res = await req2("/api/auth/totp/enable",{body:{code:"000000"}},cookieV);
+check("2FA enable wrong code rejected", res.status===401);
+res = await req2("/api/auth/totp/enable",{body:{code:await totpCode(setup.secret)}},cookieV);
+check("2FA enable with app code", res.status===200&&(await res.json()).user.totpEnabled===true);
+res = await req2("/api/auth/login",{body:{email:"verify@example.com",password:"verifypassword1"}});
+const login2fa = await res.json();
+check("login with 2FA asks code, no session yet", res.status===200&&login2fa.needsTotp===true&&!!login2fa.challengeToken&&!cookieOf(res));
+res = await req2("/api/auth/login/totp",{body:{challengeToken:login2fa.challengeToken,code:"000000"}});
+check("login wrong 2FA code rejected", res.status===401);
+res = await req2("/api/auth/login/totp",{body:{challengeToken:login2fa.challengeToken,code:await totpCode(setup.secret)}});
+check("login correct 2FA code gives session", res.status===200&&!!cookieOf(res));
+const cookieV2 = cookieOf(res);
+res = await req2("/api/auth/totp/disable",{body:{password:"wrong-password"}},cookieV2);
+check("2FA disable needs correct password", res.status===401);
+res = await req2("/api/auth/totp/disable",{body:{password:"verifypassword1"}},cookieV2);
+check("2FA disable with password", res.status===200&&(await res.json()).user.totpEnabled===false);
+res = await req2("/api/auth/login",{body:{email:"verify@example.com",password:"verifypassword1"}});
+check("login normal after 2FA off", res.status===200&&!!cookieOf(res));
+check("client verify + 2FA UI", clientJs.includes("verifyEmailView")&&clientJs.includes("/api/auth/email/verify")&&clientJs.includes("needsTotp")&&clientJs.includes("/api/auth/totp/setup")&&clientJs.includes("Two-Factor Authentication"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

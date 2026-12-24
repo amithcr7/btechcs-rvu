@@ -18,6 +18,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
       - key: ADMIN_EMAILS
         value: amithp1529@gmail.com
       - key: NODE_ENV

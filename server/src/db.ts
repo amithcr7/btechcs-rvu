@@ -81,6 +81,26 @@ CREATE TABLE IF NOT EXISTS lab_progress (
   user_id INTEGER NOT NULL, lab_id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, lab_id)
 );
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS email_verifications (
+  user_id INTEGER PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS totp_login_challenges (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
 `;
@@ -89,6 +109,21 @@ export async function migrate(db: Db): Promise<void> {
   for (const statement of MIGRATION_SQL.split(/;\s*\n/)) {
     const trimmed = statement.trim();
     if (trimmed) await db.query(trimmed);
+  }
+  // Email verification + 2FA columns (added 2026-12-24).
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_enc TEXT`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ`);
+  // Grandfather users who registered before email verification existed.
+  // Runs exactly once (flag row), so new unverified users are never auto-verified on restart.
+  const flag = await db.query(
+    "SELECT name FROM schema_migrations WHERE name = 'email_verified_grandfather_v1'");
+  if (!flag.rows.length) {
+    await db.query(
+      "UPDATE users SET email_verified_at = COALESCE(created_at, now()) WHERE email_verified_at IS NULL");
+    await db.query(
+      "INSERT INTO schema_migrations (name) VALUES ('email_verified_grandfather_v1') ON CONFLICT DO NOTHING");
   }
 }
 

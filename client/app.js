@@ -96,12 +96,48 @@ function authView(mode = "login") {
         return;
       }
       const r = await post(isReg ? "/api/auth/register" : "/api/auth/login", fd);
+      if (r.needsTotp) {
+        msg.innerHTML = `<div class="card"><h3>🔐 2FA Code</h3><p class="muted">${esc(r.message || "Enter the 6-digit code from your authenticator app.")}<br>No app? Type your recovery code instead (this turns 2FA off).</p>
+        <label>6-digit code</label><input id="totpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+        <button class="btn" id="totpGo" style="width:100%">Verify & Login</button><div id="totpMsg"></div></div>`;
+        document.getElementById("totpGo").onclick = async () => {
+          try {
+            const r2 = await post("/api/auth/login/totp", { challengeToken: r.challengeToken, code: document.getElementById("totpCode").value });
+            if (r2.recoveryCode) sessionStorage.setItem("recoveryCode", r2.recoveryCode);
+            await loadMe(); location.hash = "#/"; route(); renderTutor();
+          } catch (ex2) { document.getElementById("totpMsg").innerHTML = `<div class="error">${esc(ex2.message)}</div>`; }
+        };
+        return;
+      }
       if (isReg && r.recoveryCode) {
         sessionStorage.setItem("recoveryCode", r.recoveryCode);
       }
       await loadMe(); location.hash = "#/"; route(); renderTutor();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
+}
+
+function verifyEmailView() {
+  app.innerHTML = `<div class="card" style="max-width:520px;margin:22px auto">
+  <h2>📧 Verify your email</h2>
+  <p>We sent a <b>6-digit code</b> to <b>${esc(ME.user.email)}</b>. Type it here. Code works for 10 minutes.</p>
+  <div id="verifyMsg"></div>
+  <label>6-digit code</label><input id="verifyCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+  <button class="btn" id="verifyGo" style="width:100%">Verify Email</button>
+  <button class="btn secondary" id="verifyResend" style="width:100%;margin-top:8px">Resend Code</button>
+  <button class="btn secondary" id="verifyLogout" style="width:100%;margin-top:8px">Logout</button></div>`;
+  const msg = document.getElementById("verifyMsg");
+  document.getElementById("verifyGo").onclick = async () => {
+    try {
+      ME = { ...ME, ...(await post("/api/auth/email/verify", { code: document.getElementById("verifyCode").value })) };
+      renderDrawer(); location.hash = "#/"; route();
+    } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+  };
+  document.getElementById("verifyResend").onclick = async () => {
+    try { const r = await post("/api/auth/email/resend"); msg.innerHTML = `<div class="success">${esc(r.message)}</div>`; }
+    catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+  };
+  document.getElementById("verifyLogout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
 }
 
 function homeView() {
@@ -309,6 +345,17 @@ function profileView() {
   <h3>Recovery Code</h3><p class="muted">Used to reset password if you forget it. Making a new code cancels the old code.</p>
   <button class="btn secondary" id="regen">Make New Recovery Code</button>
   <hr style="border-color:var(--border)">
+  <h3>📧 Email Verification</h3>
+  <p class="muted">${ME.user.emailVerified ? "Your email is verified ✅" : ME.user.emailVerificationEnforced ? "Your email is not verified yet." : "Email verification is not set up on the server yet. It will start when the admin adds the email settings."}</p>
+  ${!ME.user.emailVerified && ME.user.emailVerificationEnforced ? `<button class="btn secondary" id="resendVerify">Send Verification Code</button>` : ""}
+  <hr style="border-color:var(--border)">
+  <h3>🔐 Two-Factor Authentication (2FA)</h3>
+  <p class="muted">${ME.user.totpEnabled ? "2FA is <b>ON</b> ✅ Login asks for the authenticator app code." : "2FA is OFF. Turn it on for extra safety: login will ask for a 6-digit code from Google Authenticator / Authy."}</p>
+  <div id="totpBox"></div>
+  ${ME.user.totpEnabled
+    ? `<label>Your password (to turn 2FA off)</label><input id="totpPw" type="password"><button class="btn secondary" id="totpDisable">Turn 2FA Off</button>`
+    : `<label>Your password (to start 2FA setup)</label><input id="totpPw" type="password"><button class="btn" id="totpSetup">Set Up 2FA</button>`}
+  <hr style="border-color:var(--border)">
   <button class="btn secondary" id="logout">Logout</button></div>`;
   const msg = document.getElementById("profileMsg");
   document.getElementById("saveProfile").onclick = async () => {
@@ -318,6 +365,37 @@ function profileView() {
   document.getElementById("regen").onclick = async () => {
     const r = await post("/api/auth/recovery/regenerate");
     msg.innerHTML = `<div class="success">New recovery code: <code>${esc(r.recoveryCode)}</code><br>Save it safely now. Old code will not work.</div>`;
+  };
+  const resendBtn = document.getElementById("resendVerify");
+  if (resendBtn) resendBtn.onclick = async () => {
+    try { const r = await post("/api/auth/email/resend"); msg.innerHTML = `<div class="success">${esc(r.message)}</div>`; route(); }
+    catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+  };
+  const setupBtn = document.getElementById("totpSetup");
+  if (setupBtn) setupBtn.onclick = async () => {
+    try {
+      const r = await post("/api/auth/totp/setup", { password: document.getElementById("totpPw").value });
+      document.getElementById("totpBox").innerHTML = `<div class="card">
+        <p><b>Step 1:</b> Scan this QR code with Google Authenticator / Authy:</p>
+        <div style="background:#fff;display:inline-block;padding:8px;border-radius:8px">${r.qrSvg}</div>
+        <p class="muted">Cannot scan? Type this key manually:<br><code>${esc(r.secret)}</code></p>
+        <p><b>Step 2:</b> Type the 6-digit code from the app:</p>
+        <input id="totpConfirm" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+        <button class="btn" id="totpEnable">Turn 2FA ON</button><div id="totpMsg"></div></div>`;
+      document.getElementById("totpEnable").onclick = async () => {
+        try {
+          ME = { ...ME, ...(await post("/api/auth/totp/enable", { code: document.getElementById("totpConfirm").value })) };
+          msg.innerHTML = `<div class="success">2FA is ON ✅</div>`; profileView();
+        } catch (ex) { document.getElementById("totpMsg").innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+      };
+    } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
+  };
+  const disableBtn = document.getElementById("totpDisable");
+  if (disableBtn) disableBtn.onclick = async () => {
+    try {
+      ME = { ...ME, ...(await post("/api/auth/totp/disable", { password: document.getElementById("totpPw").value })) };
+      msg.innerHTML = `<div class="success">2FA is OFF.</div>`; profileView();
+    } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
   document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
 }
@@ -620,6 +698,7 @@ function route() {
     if (parts[0] === "reset") return authView("reset");
     return authView("login");
   }
+  if (ME.user.emailVerificationEnforced && !ME.user.emailVerified) return verifyEmailView();
   if (parts[0] === "" || parts[0] === "login" || parts[0] === "register") return homeView();
   if (parts[0] === "subject") return subjectView(parts[1]);
   if (parts[0] === "lesson") return lessonView(parts[1]);
