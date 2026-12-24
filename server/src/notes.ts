@@ -1,0 +1,553 @@
+// Student-friendly notes PDF in a standard academic format:
+// A4, 20 mm margins, heading hierarchy, cover page, contents with page
+// numbers, numbered subjects/modules, tables, footer page numbers.
+// Hand-rolled PDF (no dependencies), uncompressed streams so text stays
+// searchable/copyable.
+
+const PAGE_W = 595; // A4
+const PAGE_H = 842;
+const MARGIN = 56; // ~20 mm
+const CONTENT_W = PAGE_W - MARGIN * 2;
+const TOP = PAGE_H - 64;
+const BOTTOM = 62;
+
+const NAVY = "0.10 0.22 0.38";
+const TEAL = "0.02 0.45 0.50";
+const GREY = "0.35 0.38 0.42";
+const LIGHT = "0.93 0.96 0.98";
+const LIGHT_TEAL = "0.90 0.96 0.96";
+const BORDER = "0.72 0.78 0.84";
+const WHITE = "1 1 1";
+const BLACK = "0.08 0.09 0.11";
+
+type Font = "F1" | "F2" | "F3" | "F4"; // Helvetica, Helvetica-Bold, Courier, Helvetica-Oblique
+
+export function cleanText(t: unknown): string {
+  return String(t ?? "")
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/–|—/g, "-").replace(/₹/g, "Rs ").replace(/λ/g, "lambda")
+    .replace(/×/g, "x").replace(/→/g, "->").replace(/≤/g, "<=").replace(/≥/g, ">=")
+    .replace(/√/g, "sqrt").replace(/²/g, "^2").replace(/³/g, "^3").replace(/⁻¹/g, "^-1")
+    .replace(/·/g, ".").replace(/Σ/g, "Sigma").replace(/∞/g, "infinity")
+    .replace(/θ/g, "theta").replace(/π/g, "pi").replace(/α/g, "alpha").replace(/β/g, "beta")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+const esc = (t: string) => t.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+
+// Approximate Helvetica character widths (units of font size).
+function charW(c: string, font: Font): number {
+  if (font === "F3") return 0.6;
+  if ("iljtfI.,:;'|! ".includes(c)) return c === " " ? 0.28 : 0.30;
+  if ("mwMW".includes(c)) return 0.86;
+  if (c >= "A" && c <= "Z") return 0.68;
+  if (c >= "0" && c <= "9") return 0.556;
+  if ("()[]{}-/".includes(c)) return 0.36;
+  return 0.52;
+}
+export function textW(t: string, size: number, font: Font = "F1"): number {
+  let w = 0;
+  for (const c of t) w += charW(c, font) * size * (font === "F2" ? 1.04 : 1);
+  return w;
+}
+export function wrapText(t: string, size: number, width: number, font: Font = "F1"): string[] {
+  const words = cleanText(t).split(" ").filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of words) {
+    // Break very long words (URLs, code tokens) so nothing overflows.
+    let w = word;
+    while (textW(w, size, font) > width) {
+      let cut = w.length - 1;
+      while (cut > 1 && textW(w.slice(0, cut), size, font) > width) cut--;
+      if (cur) { lines.push(cur); cur = ""; }
+      lines.push(w.slice(0, cut));
+      w = w.slice(cut);
+    }
+    const next = cur ? cur + " " + w : w;
+    if (textW(next, size, font) > width && cur) { lines.push(cur); cur = w; }
+    else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
+
+class Doc {
+  pages: string[][] = [];
+  labels: string[] = [];
+  y = TOP;
+  label = "";
+  constructor() { this.newPage(""); }
+  newPage(label = this.label) {
+    this.pages.push([]);
+    this.labels.push(label);
+    this.label = label;
+    this.y = TOP;
+  }
+  get pageIndex() { return this.pages.length - 1; }
+  private ops() { return this.pages[this.pages.length - 1]; }
+  ensure(space: number) {
+    if (this.y - space < BOTTOM) this.newPage();
+  }
+  raw(op: string) { this.ops().push(op); }
+  text(t: string, x: number, y: number, size: number, font: Font = "F1", color = BLACK) {
+    this.raw(`BT /${font} ${size} Tf ${color} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc(cleanText(t))}) Tj ET`);
+  }
+  rect(x: number, yTop: number, w: number, h: number, fill?: string, stroke?: string) {
+    const y = yTop - h;
+    if (fill) this.raw(`${fill} rg ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`);
+    if (stroke) this.raw(`${stroke} RG 0.7 w ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re S`);
+  }
+  line(x1: number, x2: number, y: number, color = BORDER, width = 0.8) {
+    this.raw(`${color} RG ${width} w ${x1.toFixed(1)} ${y.toFixed(1)} m ${x2.toFixed(1)} ${y.toFixed(1)} l S`);
+  }
+  gap(h: number) { this.y -= h; }
+
+  // Wrapped paragraph; returns nothing. opts: indent, bullet/number prefix.
+  para(t: string, opts: { size?: number; font?: Font; color?: string; indent?: number; leading?: number; prefix?: string; spaceAfter?: number } = {}) {
+    const size = opts.size ?? 10.5;
+    const leading = opts.leading ?? size * 1.48;
+    const indent = opts.indent ?? 0;
+    const prefix = opts.prefix ?? "";
+    const prefixW = prefix ? textW(prefix, size, opts.font ?? "F1") + 4 : 0;
+    const lines = wrapText(t, size, CONTENT_W - indent - prefixW, opts.font ?? "F1");
+    lines.forEach((ln, i) => {
+      this.ensure(leading);
+      if (i === 0 && prefix) this.text(prefix, MARGIN + indent, this.y, size, opts.font ?? "F1", opts.color ?? BLACK);
+      this.text(ln, MARGIN + indent + prefixW, this.y, size, opts.font ?? "F1", opts.color ?? BLACK);
+      this.y -= leading;
+    });
+    this.y -= opts.spaceAfter ?? 4;
+  }
+
+  heading(t: string, level: 1 | 2 | 3) {
+    const size = level === 1 ? 19 : level === 2 ? 14.5 : 11.5;
+    const leading = size * 1.25;
+    const lines = wrapText(t, size, CONTENT_W, "F2");
+    this.ensure(lines.length * leading + 26); // keep heading with following text
+    if (level === 3) this.gap(6);
+    for (const ln of lines) {
+      this.text(ln, MARGIN, this.y, size, "F2", level === 3 ? TEAL : NAVY);
+      this.y -= leading;
+    }
+    if (level === 1) { this.line(MARGIN, MARGIN + CONTENT_W, this.y + 4, TEAL, 1.6); this.gap(10); }
+    else if (level === 2) { this.line(MARGIN, MARGIN + CONTENT_W, this.y + 3, BORDER, 0.9); this.gap(8); }
+    else this.gap(3);
+  }
+
+  bullet(t: string, boldLead?: string) {
+    const size = 10.5, leading = 15.5;
+    if (boldLead) {
+      const lead = cleanText(boldLead) + ":";
+      const leadW = textW(lead, size, "F2") + 10;
+      const firstW = CONTENT_W - 22 - leadW;
+      const words = cleanText(t).split(" ");
+      let first = "";
+      while (words.length && textW(first ? first + " " + words[0] : words[0], size) <= firstW)
+        first = first ? first + " " + words.shift() : words.shift()!;
+      const rest = words.length ? wrapText(words.join(" "), size, CONTENT_W - 22) : [];
+      this.ensure(leading);
+      this.text("-", MARGIN + 6, this.y, size, "F2", TEAL);
+      this.text(lead, MARGIN + 22, this.y, size, "F2", NAVY);
+      if (first) this.text(first, MARGIN + 22 + leadW, this.y, size);
+      this.y -= leading;
+      for (const ln of rest) {
+        this.ensure(leading);
+        this.text(ln, MARGIN + 22, this.y, size);
+        this.y -= leading;
+      }
+      this.y -= 2.5;
+      return;
+    }
+    const lines = wrapText(t, size, CONTENT_W - 22);
+    lines.forEach((ln, i) => {
+      this.ensure(leading);
+      if (i === 0) this.text("-", MARGIN + 6, this.y, size, "F2", TEAL);
+      this.text(ln, MARGIN + 22, this.y, size);
+      this.y -= leading;
+    });
+    this.y -= 2.5;
+  }
+
+  // Shaded box with wrapped lines; splits across pages only if taller than a page.
+  box(title: string, bodyLines: string[], opts: { mono?: boolean; fill?: string } = {}) {
+    const size = opts.mono ? 9.5 : 10.5;
+    const font: Font = opts.mono ? "F3" : "F1";
+    const leading = opts.mono ? 14 : 15.5;
+    const innerW = CONTENT_W - 24;
+    const wrapped: string[] = [];
+    for (const l of bodyLines) wrapped.push(...(opts.mono ? wrapText(l, size, innerW, font) : wrapText(l, size, innerW)));
+    const titleH = title ? 18 : 6;
+    const totalH = titleH + wrapped.length * leading + 12;
+    if (totalH <= TOP - BOTTOM) this.ensure(totalH + 8);
+    let remaining = [...wrapped];
+    let first = true;
+    while (first || remaining.length) {
+      const avail = this.y - BOTTOM;
+      const maxLines = Math.max(1, Math.floor((avail - (first ? titleH : 6) - 12) / leading));
+      const chunk = remaining.slice(0, maxLines);
+      remaining = remaining.slice(chunk.length);
+      const h = (first ? titleH : 6) + chunk.length * leading + 12;
+      this.rect(MARGIN, this.y + 4, CONTENT_W, h, opts.fill ?? LIGHT, BORDER);
+      let cy = this.y - 10;
+      if (first && title) { this.text(title, MARGIN + 12, cy, 10.5, "F2", NAVY); cy -= 18; }
+      else cy -= 2;
+      for (const ln of chunk) { this.text(ln, MARGIN + 12, cy, size, font); cy -= leading; }
+      this.y -= h + 8;
+      first = false;
+      if (remaining.length) this.newPage();
+    }
+  }
+
+  // Standard table: header row shaded navy/white text, zebra rows, borders.
+  table(headers: string[], rows: string[][], colWidths: number[], opts: { size?: number; monoCols?: number[] } = {}) {
+    const size = opts.size ?? 10;
+    const leading = size * 1.42;
+    const pad = 6;
+    const renderRow = (cells: string[], header: boolean, zebra: boolean) => {
+      const wrapped = cells.map((c, i) =>
+        wrapText(c, size, colWidths[i] - pad * 2, header ? "F2" : (opts.monoCols?.includes(i) ? "F3" : "F1")));
+      const h = Math.max(...wrapped.map((w) => w.length)) * leading + pad * 1.6;
+      this.ensure(h + 2);
+      const top = this.y + 4;
+      if (header) this.rect(MARGIN, top, CONTENT_W, h, NAVY);
+      else if (zebra) this.rect(MARGIN, top, CONTENT_W, h, LIGHT);
+      let x = MARGIN;
+      cells.forEach((_, i) => {
+        this.rect(x, top, colWidths[i], h, undefined, BORDER);
+        wrapped[i].forEach((ln, li) => {
+          this.text(ln, x + pad, this.y - 6 - li * leading, size,
+            header ? "F2" : (opts.monoCols?.includes(i) ? "F3" : "F1"),
+            header ? WHITE : BLACK);
+        });
+        x += colWidths[i];
+      });
+      this.y -= h;
+    };
+    renderRow(headers, true, false);
+    rows.forEach((r, i) => {
+      const wrapped = r.map((c, ci) => wrapText(c, size, colWidths[ci] - pad * 2, opts.monoCols?.includes(ci) ? "F3" : "F1"));
+      const h = Math.max(...wrapped.map((w) => w.length)) * leading + pad * 1.6;
+      if (this.y - h < BOTTOM && h <= TOP - BOTTOM - 60) {
+        this.newPage();
+        renderRow(headers, true, false);
+      }
+      renderRow(r, false, i % 2 === 1);
+    });
+    this.gap(10);
+  }
+}
+
+// Formula / code / remember-box content per subject module (index 0-4).
+const REMEMBER: Record<string, string[][]> = {
+  "linear-algebra": [
+    ["Ax = b", "Consistent iff rank(A) = rank([A|b])", "Unique solution (square A) iff det(A) != 0"],
+    ["span{v1..vk} = all linear combinations", "Basis = independent + spanning", "rank + nullity = number of columns"],
+    ["Av = lambda v,  v != 0", "Solve det(A - lambda I) = 0", "Sum of eigenvalues = trace, product = det"],
+    ["proj_u(v) = ((v.u)/(u.u)) u", "Orthogonal: u.v = 0", "Q^T Q = I  =>  Q^-1 = Q^T"],
+    ["Least squares: A^T A x = A^T b", "SVD: A = U Sigma V^T", "PCA keeps directions with biggest variance"],
+  ],
+  "data-structures": [
+    ["Array access: O(1)", "Insert/delete in middle: O(n)", "malloc memory comes from heap"],
+    ["Singly linked list: data + next", "Insert at head: O(1)", "Search: O(n), no random access"],
+    ["Stack = LIFO (push/pop)", "Queue = FIFO (enqueue/dequeue)", "Circular queue wastes no space"],
+    ["Binary search: O(log n), sorted array only", "Hashing average search: O(1)", "Collision: chaining or open addressing"],
+    ["BST inorder traversal = sorted order", "Balanced tree height: O(log n)", "Heap: parent smaller (min) or bigger (max)"],
+  ],
+  "dbms": [
+    ["CREATE TABLE Student (id INT PRIMARY KEY,", "  name VARCHAR(50) NOT NULL, marks INT);", "INSERT / SELECT / UPDATE / DELETE = DML"],
+    ["Entity = thing, Attribute = property", "1:1, 1:N, M:N relationships", "Weak entity needs owner entity key"],
+    ["1NF: atomic values, no repeating groups", "2NF: no partial dependency", "3NF: no transitive dependency"],
+    ["SELECT ... FROM ... JOIN ... ON ...", "GROUP BY + HAVING filters groups", "Trigger runs automatically on an event"],
+    ["ACID: Atomic, Consistent, Isolated, Durable", "COMMIT saves, ROLLBACK undoes", "Deadlock: two transactions wait forever"],
+  ],
+  "operating-systems": [
+    ["pwd, ls -l, cd, mkdir, ps aux", "System call = safe request to kernel", "Kernel mode vs user mode"],
+    ["FCFS / SJF / Round Robin scheduling", "Turnaround = finish - arrival", "Waiting = turnaround - burst"],
+    ["Mutex = lock for one thread", "Semaphore = counter with wait/signal", "Deadlock needs 4 conditions together"],
+    ["Page fault = page not in RAM", "FIFO / LRU / Optimal replacement", "Thrashing = too many page faults"],
+    ["FCFS / SSTF / SCAN disk scheduling", "Inode stores file information", "Seek time + rotational delay + transfer"],
+  ],
+  "digital-circuits": [
+    ["Half adder: Sum = A xor B, Carry = A.B", "MUX selects 1 of many inputs", "BCD sum > 9: add 0110"],
+    ["SR / JK / D / T flip-flops", "D flip-flop: Q(next) = D", "Edge triggering avoids race-around"],
+    ["Shift register moves bits left/right", "RAM = volatile, ROM = non-volatile", "PLA / PAL implement logic functions"],
+    ["Mod-n counter counts 0 to n-1", "Ripple = async, synchronous = same clock", "FSM: state + input -> next state, output"],
+    ["8051: 8-bit microcontroller", "Ports P0-P3, timers, serial port", "MOV, ADD, SJMP are common instructions"],
+  ],
+  "entrepreneurial-mindset": [
+    ["TAM > SAM > SOM", "Value proposition in one clear line", "Opportunity = idea + customers + money"],
+    ["MVP = smallest testable product", "Build - Measure - Learn loop", "Pivot = change direction with evidence"],
+    ["Revenue - Cost = Profit", "Break-even: fixed cost / margin per unit", "Cash flow is not the same as profit"],
+    ["Customer segments + value proposition", "Business Model Canvas: 9 blocks", "Channels reach customers, partners help"],
+    ["Pitch: problem, solution, market, ask", "Know your numbers before investors ask", "Team and traction build trust"],
+  ],
+  "engineering-explorations": [
+    ["HP = top view plane, VP = front view plane", "First-angle projection (BIS, India)", "Always label views and scale"],
+    ["Isometric: axes at 120 degrees", "True length vs apparent length", "Section view shows inside details"],
+    ["CAD: sketch -> constrain -> extrude", "Save versions, use layers", "Check units before drawing"],
+    ["Design thinking: empathise, define,", "  ideate, prototype, test", "Prototype cheap, learn fast"],
+    ["Measure twice, cut once", "Tolerance = allowed size variation", "Safety first in every workshop task"],
+  ],
+  "exploring-science": [
+    ["n-type: electrons majority", "p-type: holes majority", "Diode conducts mainly one way"],
+    ["Bragg law: 2d sin(theta) = n lambda", "Miller indices name crystal planes", "Packing factor = filled volume / total"],
+    ["Nano = 10^-9 m scale", "Surface area grows as size shrinks", "Quantum effects appear at nano size"],
+    ["Laser: stimulated emission, coherent light", "Optical fibre: total internal reflection", "Numerical aperture shows light gathering"],
+    ["Superconductor: zero resistance below Tc", "Meissner effect expels magnetic field", "Applications: MRI, maglev, power cables"],
+  ],
+  "constitution-ethics": [
+    ["Preamble: Justice, Liberty, Equality, Fraternity", "Fundamental Rights: Articles 12-35", "Directive Principles: Articles 36-51"],
+    ["Parliament: Lok Sabha + Rajya Sabha + President", "Judicial review checks laws", "Federalism: Union, State, Concurrent lists"],
+    ["Election Commission conducts elections", "CAG audits government money", "UPSC recruits civil services"],
+    ["Ethics = right conduct at work", "Conflict of interest must be declared", "Whistle-blowing protects public interest"],
+    ["IPR: patent, copyright, trademark", "Cyber law: IT Act 2000", "Professional code: honesty, safety, respect"],
+  ],
+  "yoga-wellbeing": [
+    ["Eight stages: Yama to Samadhi", "Suryanamaskara = 12 steps with breath", "Warm up before every practice"],
+    ["Standing asanas build balance and strength", "Breathe slowly, never force a pose", "Stop if there is sharp pain"],
+    ["Sitting asanas improve posture and focus", "Pranayama = controlled breathing", "Nadi Shodhana balances the mind"],
+    ["Prone/supine asanas strengthen the back", "Relaxation (Shavasana) is part of practice", "Regularity beats intensity"],
+    ["Yoga for stress: breath + movement + rest", "Sleep, food and screen habits matter", "10 minutes daily is a good start"],
+  ],
+};
+
+function examTips(subject: any, m: any): string[] {
+  const terms = (m.concepts || []).map((c: any) => cleanText(c.term));
+  const tips = [
+    `Start every answer with a one-line definition. Key terms here: ${terms.slice(0, 3).join(", ")}.`,
+    "Give one small example or diagram after the definition. Examiners give marks for clear examples.",
+    "Write steps in order, one step per line. Do not mix all steps in one long paragraph.",
+  ];
+  if (/algebra|science|digital/i.test(subject.name)) tips.push("Show formula first, then substitute values, then write the final answer with units if any.");
+  else if (/data|dbms|operating/i.test(subject.name)) tips.push("Write code/SQL/commands neatly in a box and add the expected output below it.");
+  else tips.push("End with a 2-line conclusion in your own simple words.");
+  return tips;
+}
+
+interface TocEntry { title: string; page: number; level: 0 | 1 }
+
+export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any): { pdf: string; pages: number } {
+  // ---- Body first (formula sheet, subjects, study plan) so TOC page
+  // numbers are exact. Front matter is a fixed 4 pages:
+  // 1 cover, 2 how-to-use, 3-4 contents.
+  const FRONT = 4;
+  const body = new Doc();
+  const toc: TocEntry[] = [];
+  const tocPage = () => body.pageIndex + FRONT + 1;
+
+  // Formula sheet
+  body.label = "Linear Algebra Formula Sheet";
+  body.heading("Linear Algebra Formula Sheet", 1);
+  body.para("Keep this sheet open while solving problems. First write the formula, then put the values, then check the answer.", { spaceAfter: 10 });
+  toc.push({ title: "Linear Algebra Formula Sheet", page: tocPage(), level: 0 });
+  body.table(["Formula name", "Formula (simple form)"], formulas.map(([n, f]) => [n, f]),
+    [150, CONTENT_W - 150], { monoCols: [1] });
+  body.box("How to use a formula in the exam", [
+    "1. Write what is given and what you must find.",
+    "2. Write the formula from this sheet.",
+    "3. Put the numbers in, one step at a time.",
+    "4. Box the final answer and check: does the answer look reasonable?",
+  ], { fill: LIGHT_TEAL });
+
+  subjects.forEach((sub: any, si: number) => {
+    body.newPage(`${sub.name} (${sub.code})`);
+    toc.push({ title: `Subject ${si + 1}: ${sub.name} (${sub.code})`, page: tocPage(), level: 0 });
+    body.para(`SUBJECT ${si + 1} OF ${subjects.length}`, { size: 10, font: "F2", color: TEAL, spaceAfter: 2 });
+    body.heading(sub.name, 1);
+    body.table(["Course code", "Credits", "Modules", "Assessment"],
+      [[sub.code, String(sub.credits ?? "-"), String(sub.modules.length), "CIE 70 + SEE 30, pass 40"]],
+      [110, 80, 80, CONTENT_W - 270]);
+    if (sub.note) body.para(sub.note, { font: "F4", color: GREY });
+    body.heading("What this subject is about", 3);
+    body.para(sub.overview || "", { spaceAfter: 10 });
+    body.heading("Modules in this subject", 3);
+    body.table(["Module", "Topic", "Hours"],
+      sub.modules.map((m: any, mi: number) => [`${si + 1}.${mi + 1}`, cleanText(m.title).replace(/^Module \d+:\s*/i, ""), String(m.hours ?? "-")]),
+      [70, CONTENT_W - 130, 60]);
+    body.para("Study one module at a time. Read the summary, learn the key points, do the worked example yourself, then try the practice questions without seeing the answers.", { font: "F4", color: GREY });
+
+    sub.modules.forEach((m: any, mi: number) => {
+      const title = cleanText(m.title).replace(/^Module \d+:\s*/i, "");
+      body.label = `${sub.name} - Module ${si + 1}.${mi + 1}`;
+      if (body.y < TOP - 20) {
+        body.ensure(120); // never leave a module heading alone at page bottom
+        if (body.y < TOP - 20) { body.gap(10); body.line(MARGIN, MARGIN + CONTENT_W, body.y + 6, TEAL, 1.2); body.gap(14); }
+      }
+      toc.push({ title: `Module ${si + 1}.${mi + 1}  ${title}`, page: tocPage(), level: 1 });
+      body.para(`${sub.name.toUpperCase()} (${sub.code})`, { size: 9.5, font: "F2", color: TEAL, spaceAfter: 2 });
+      body.heading(`Module ${si + 1}.${mi + 1}: ${title}`, 2);
+      const terms = (m.concepts || []).map((c: any) => cleanText(c.term));
+      body.table(["Study time (approx.)", "Main terms to learn"],
+        [[`${m.hours ?? "-"} hours`, terms.join(", ")]],
+        [130, CONTENT_W - 130], { size: 9.5 });
+
+      body.heading("1. Simple summary", 3);
+      body.para(m.summary || "");
+      body.heading("2. Key points to remember", 3);
+      for (const c of m.concepts || []) body.bullet(c.simple, cleanText(c.term));
+      if (m.example) {
+        body.heading("3. Real-life example", 3);
+        body.box("", [m.example], { fill: LIGHT_TEAL });
+      }
+      if (m.worked) {
+        body.heading("4. Worked example (step by step)", 3);
+        body.para(m.worked.title || "", { font: "F2", color: NAVY, spaceAfter: 4 });
+        (m.worked.steps || []).forEach((s: string, i: number) =>
+          body.para(s, { prefix: `Step ${i + 1}.`, indent: 10, spaceAfter: 3 }));
+        if (m.worked.answer) body.box("Answer", [m.worked.answer], { fill: LIGHT_TEAL });
+      }
+      const remember = REMEMBER[sub.id]?.[mi];
+      if (remember?.length) {
+        body.heading("5. Formula / code / must-remember box", 3);
+        body.box("", remember, { mono: true });
+      }
+      body.heading("6. Exam tips", 3);
+      for (const tip of examTips(sub, m)) body.bullet(tip);
+      body.heading("7. Practice questions (answers given)", 3);
+      (m.questions || []).slice(0, 3).forEach((q: any, qi: number) => {
+        body.para(q.q, { prefix: `Q${qi + 1}.`, font: "F2", spaceAfter: 2 });
+        body.para(q.a, { prefix: "Ans.", indent: 14, spaceAfter: 8 });
+      });
+      body.para("Tick when done:  [ ] Summary read   [ ] Key points learnt   [ ] Worked example done myself   [ ] Practice questions tried",
+        { size: 9.5, color: GREY, spaceAfter: 0 });
+    });
+  });
+
+  if (studyPlan?.weeks?.length) {
+    body.newPage("14-Week Study Plan");
+    toc.push({ title: "Appendix: 14-Week Study Plan", page: tocPage(), level: 0 });
+    body.heading("Appendix: 14-Week Study Plan", 1);
+    body.para("A simple plan to finish all subjects before exams. Pick your daily pace and follow the weeks in order. Revision weeks are as important as learning weeks.", { spaceAfter: 10 });
+    if (studyPlan.paces?.length) {
+      body.table(["Daily pace", "How to split your time"],
+        studyPlan.paces.map((p: any) => [p.label, p.split]), [140, CONTENT_W - 140]);
+    }
+    body.table(["Week", "Focus", "What to study"],
+      studyPlan.weeks.map((w: any) => [String(w.week), w.focus, (w.tasks || []).join("; ")]),
+      [48, 130, CONTENT_W - 178], { size: 9.5 });
+  }
+
+  // ---- Front matter: cover, how-to-use, contents (exactly FRONT pages)
+  const front = new Doc();
+  // Cover
+  front.rect(0, PAGE_H, PAGE_W, 150, NAVY);
+  front.text("RV UNIVERSITY", MARGIN, PAGE_H - 70, 13, "F2", WHITE);
+  front.text("School of Computer Science and Engineering", MARGIN, PAGE_H - 92, 11, "F1", WHITE);
+  front.text("B.Tech. (Hons.) Computer Science and Engineering", MARGIN, PAGE_H - 112, 11, "F1", WHITE);
+  front.y = PAGE_H - 240;
+  front.para("SEMESTER II", { size: 13, font: "F2", color: TEAL, spaceAfter: 14 });
+  for (const ln of wrapText("Simple-English Study Notes", 30, CONTENT_W, "F2")) {
+    front.text(ln, MARGIN, front.y, 30, "F2", NAVY); front.y -= 38;
+  }
+  front.gap(6);
+  front.line(MARGIN, MARGIN + 120, front.y, TEAL, 2.5); front.gap(22);
+  front.para("All 10 subjects  |  50 modules  |  Formula sheet  |  Worked examples  |  Practice questions with answers",
+    { size: 11.5, color: GREY, spaceAfter: 26 });
+  front.table(["Subject", "Code"],
+    subjects.map((s: any, i: number) => [`${i + 1}. ${s.name}`, s.code]),
+    [CONTENT_W - 110, 110], { size: 10 });
+  front.para("Assessment: CIE 70 + SEE 30. Pass mark 40 (minimum 28 in CIE and 12 in SEE).",
+    { font: "F2", color: NAVY, spaceAfter: 6 });
+  front.para("BTech Hons RVU study website: btechcs-rvu.onrender.com", { color: GREY });
+
+  // How to use
+  front.newPage("How to use these notes");
+  front.heading("How to Use These Notes", 1);
+  front.para("These notes are written in very simple English. Every module follows the same fixed order, so you always know where to look:", { spaceAfter: 8 });
+  front.table(["Section in every module", "What to do"],
+    [["1. Simple summary", "Read first. This is the full module in short."],
+     ["2. Key points to remember", "Learn these definitions. Most exam questions come from here."],
+     ["3. Real-life example", "Connect the topic to daily life. It helps you remember."],
+     ["4. Worked example", "Cover the steps, try yourself, then check step by step."],
+     ["5. Formula / code box", "Revise this box one day before the exam."],
+     ["6. Exam tips", "How to write answers and get full marks."],
+     ["7. Practice questions", "Try without seeing answers. Then check."]],
+    [190, CONTENT_W - 190]);
+  front.heading("A good study method (repeat for every module)", 3);
+  ["Read the summary slowly, one time.",
+   "Read key points and say each definition aloud in your own words.",
+   "Do the worked example on paper without looking at the steps.",
+   "Answer the 3 practice questions in writing.",
+   "Tick the checklist at the end of the module. Next day, revise for 10 minutes before starting a new module.",
+  ].forEach((s, i) => front.para(s, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+  front.heading("Marks rule (read once, remember always)", 3);
+  front.table(["Part", "Maximum marks", "Minimum to pass"],
+    [["CIE (internal: tests, labs, assignments)", "70", "28"],
+     ["SEE (semester-end exam)", "30", "12"],
+     ["Total", "100", "40"]],
+    [CONTENT_W - 220, 110, 110]);
+  front.box("One honest note", [
+    "These are study notes to help you understand. Always also read your class notes and the official syllabus. If any topic in class is different, follow your teacher.",
+  ], { fill: LIGHT_TEAL });
+
+  // Contents (2 pages; entries were recorded with exact page numbers)
+  const perPage = Math.ceil(toc.length / 2);
+  for (let p = 0; p < 2; p++) {
+    front.newPage("Contents");
+    front.heading(p === 0 ? "Contents" : "Contents (continued)", 1);
+    for (const e of toc.slice(p * perPage, (p + 1) * perPage)) {
+      const indent = e.level === 1 ? 22 : 0;
+      const size = e.level === 1 ? 10 : 10.5;
+      const font: Font = e.level === 1 ? "F1" : "F2";
+      const pageStr = String(e.page);
+      const titleLines = wrapText(e.title, size, CONTENT_W - indent - 46, font);
+      titleLines.forEach((ln, li) => {
+        front.ensure(17);
+        front.text(ln, MARGIN + indent, front.y, size, font, e.level === 1 ? BLACK : NAVY);
+        if (li === titleLines.length - 1) {
+          const dotsX = MARGIN + indent + textW(ln, size, font) + 6;
+          const pageX = MARGIN + CONTENT_W - textW(pageStr, size, font);
+          if (pageX - dotsX > 14) {
+            front.text(".".repeat(Math.floor((pageX - dotsX) / textW(".", size, font))), dotsX, front.y, size, "F1", GREY);
+          }
+          front.text(pageStr, pageX, front.y, size, font, NAVY);
+        }
+        front.y -= 16.5;
+      });
+      if (e.level === 0) front.gap(3.5);
+    }
+  }
+
+  // ---- Assemble with header/footer on every page except the cover
+  const allPages = [...front.pages, ...body.pages];
+  const allLabels = [...front.labels, ...body.labels];
+  const total = allPages.length;
+  const objects: string[] = [];
+  // 1 catalog, 2 pages, 3-6 fonts, then page/content pairs from 7
+  const pageIds = allPages.map((_, i) => 7 + i * 2);
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + " 0 R").join(" ")}] /Count ${total} >>`;
+  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>";
+  objects[5] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>";
+  objects[6] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>";
+  allPages.forEach((ops, i) => {
+    const extra: string[] = [];
+    if (i > 0) {
+      const label = cleanText(allLabels[i] || "Semester II Notes");
+      extra.push(`BT /F1 8.5 Tf ${GREY} rg ${MARGIN} ${PAGE_H - 40} Td (${esc("BTech Hons RVU - Semester II Notes")}) Tj ET`);
+      const labelW = textW(label, 8.5);
+      extra.push(`BT /F1 8.5 Tf ${GREY} rg ${(PAGE_W - MARGIN - labelW).toFixed(1)} ${PAGE_H - 40} Td (${esc(label)}) Tj ET`);
+      extra.push(`${BORDER} RG 0.7 w ${MARGIN} ${PAGE_H - 47} m ${PAGE_W - MARGIN} ${PAGE_H - 47} l S`);
+      extra.push(`${BORDER} RG 0.7 w ${MARGIN} 48 m ${PAGE_W - MARGIN} 48 l S`);
+      extra.push(`BT /F1 8.5 Tf ${GREY} rg ${MARGIN} 36 Td (${esc("Simple-English notes - RV University B.Tech. (Hons.) CSE, Semester II")}) Tj ET`);
+      const pg = `Page ${i + 1} of ${total}`;
+      extra.push(`BT /F2 9 Tf ${NAVY} rg ${(PAGE_W - MARGIN - textW(pg, 9, "F2")).toFixed(1)} 36 Td (${esc(pg)}) Tj ET`);
+    }
+    const content = [...ops, ...extra].join("\n");
+    objects[7 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${8 + i * 2} 0 R >>`;
+    objects[8 + i * 2] = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
+  });
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  for (let i = 1; i < objects.length; i++) {
+    offsets[i] = pdf.length;
+    pdf += `${i} 0 obj\n${objects[i]}\nendobj\n`;
+  }
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n` +
+    offsets.slice(1).map((o) => String(o).padStart(10, "0") + " 00000 n ").join("\n") +
+    `\ntrailer << /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return { pdf, pages: total };
+}

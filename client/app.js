@@ -464,9 +464,9 @@ function codingOneView(id){
 }
 function formulaView(){
   app.innerHTML=`<h1>🧮 Linear Algebra Formula Sheet</h1>
-  <p><a class="btn good" href="/api/notes.pdf">⬇ Download Formula + Notes PDF</a></p>
+  <p><a class="btn good" href="/api/notes.pdf">⬇ Download Notes PDF (all 10 subjects)</a></p>
   <div class="card">${(CONTENT.formulas||[]).map(([n,f])=>`<div class="concept"><b>${esc(n)}</b><br><code>${esc(f)}</code></div>`).join("")}</div>
-  <h2>Notes Download</h2><div class="card"><p>PDF contains this formula sheet + simple-English notes summary of all ${totalLessons()} modules.</p>
+  <h2>Notes Download</h2><div class="card"><p>Standard A4 notes PDF: cover page, contents with page numbers, formula sheet, then all 10 subjects (${totalLessons()} modules). Every module has the same order: simple summary, key points, real-life example, worked example, formula/code box, exam tips, and 3 practice questions with answers. 14-week study plan at the end.</p>
   <a class="btn" href="/api/notes.pdf">⬇ Download PDF Notes</a></div>`;
 }
 // AI Tutor floating

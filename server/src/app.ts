@@ -5,6 +5,7 @@ import subjectsC from "../../content-parts/subjects-c.json";
 import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
 import { buildLabs, LAB_XP, checkLabTerminal } from "./labs";
+import { buildNotesPdf } from "./notes";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
@@ -162,34 +163,8 @@ export function createApp(db: Db) {
     if (path === "/api/content" && req.method === "GET") return json({ ok: true, ...publicContent() });
 
     if (path === "/api/notes.pdf" && req.method === "GET") {
-      const lines: string[] = ["BTech Hons RVU - Formula Sheet + Notes", "RV University B.Tech. (Hons.) CSE Semester II", "CIE 70 + SEE 30 - Pass 40", "", "LINEAR ALGEBRA FORMULA SHEET", ""];
-      for (const [name, f] of FORMULAS) lines.push(name + ": " + f);
-      lines.push("", "SUBJECT NOTES (simple English)", "");
-      for (const sub of SUBJECTS) {
-        lines.push(sub.name + " (" + sub.code + ")");
-        for (const m of sub.modules) { lines.push(" - " + m.title); lines.push("   " + m.summary); }
-        lines.push("");
-      }
-      const escPdf = (t:string)=>t.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)").replace(/[^\x20-\x7E]/g,"-");
-      const wrap=(t:string)=>{const out:string[]=[];let cur="";for(const w of t.split(" ")){if((cur+" "+w).length>92){out.push(cur);cur=w}else cur=cur?cur+" "+w:w}if(cur)out.push(cur);return out};
-      const wrapped=lines.flatMap(wrap);
-      const pages:string[][]=[]; for(let i=0;i<wrapped.length;i+=46) pages.push(wrapped.slice(i,i+46));
-      let objects:string[]=[]; const pageIds:number[]=[];
-      // 1 catalog 2 pages 3 font, then page/content pairs
-      pages.forEach((_,i)=>pageIds.push(4+i*2));
-      objects[1]="<< /Type /Catalog /Pages 2 0 R >>";
-      objects[2]=`<< /Type /Pages /Kids [${pageIds.map(id=>id+" 0 R").join(" ")}] /Count ${pages.length} >>`;
-      objects[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
-      pages.forEach((pg,i)=>{
-        const content="BT /F1 11 Tf 48 800 Td 15 TL "+pg.map(l=>`(${escPdf(l)}) Tj T*`).join(" ")+" ET";
-        objects[4+i*2]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5+i*2} 0 R >>`;
-        objects[5+i*2]=`<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
-      });
-      let pdf="%PDF-1.4\n"; const offsets:number[]=[];
-      for(let i=1;i<objects.length;i++){offsets[i]=pdf.length;pdf+=`${i} 0 obj\n${objects[i]}\nendobj\n`}
-      const xref=pdf.length;
-      pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n ").join("\n")+`\ntrailer << /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=btech-hons-rvu-formula-notes.pdf"}});
+      const { pdf } = buildNotesPdf(SUBJECTS, FORMULAS as [string, string][], (extra as any).studyPlan);
+      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=btech-hons-rvu-semester2-notes.pdf"}});
     }
 
 

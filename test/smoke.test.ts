@@ -128,6 +128,14 @@ check("coding 12 challenges, checks not leaked", c2.coding.length===12 && c2.cod
 res = await req("/api/notes.pdf");
 const pdfText = await res.text();
 check("notes pdf generated", res.status===200 && pdfText.startsWith("%PDF") && pdfText.includes("Formula"));
+check("notes pdf standard format: cover+contents+all subjects+sections",
+  pdfText.includes("Simple-English Study Notes") && pdfText.includes("Contents") &&
+  pdfText.includes("How to Use These Notes") && pdfText.includes("Practice questions") &&
+  pdfText.includes("Exam tips") && pdfText.includes("must-remember box") &&
+  SUBJECTS.every((s:any)=>pdfText.includes(s.name)) &&
+  (pdfText.match(/\/Type \/Page[^s]/g)||[]).length >= 80,
+  `pages=${(pdfText.match(/\/Type \/Page[^s]/g)||[]).length}`);
+check("notes pdf A4 + page numbers footer", pdfText.includes("/MediaBox [0 0 595 842]") && pdfText.includes("Page 2 of"));
 const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
 res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
 const tut = await res.json();
