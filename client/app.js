@@ -154,7 +154,7 @@ function subjectView(id) {
   <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open a lab for left question + right compiler, full program, sample output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
   <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>
   <h2>📖 Textbook References</h2>
-  <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF.</p>${referencesHtml(s)}</div>`;
+  <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF. Legal links only — Free PDF / Publisher / Library.</p>${referencesHtml(s)}</div>`;
 }
 
 function lessonView(id) {
@@ -399,12 +399,14 @@ function pyqView(){
 
 function referencesHtml(s){
   const r=(CONTENT.references||{})[s.id]||{};
-  const list=(arr)=>arr&&arr.length?`<ol>${arr.map(b=>`<li>${esc(b)}</li>`).join("")}</ol>`:`<p class="muted">Not listed in syllabus PDF.</p>`;
+  const item=(b)=>{const t=typeof b==="string"?b:b.title;const link=typeof b==="string"?null:b.link;const type=typeof b==="string"?null:b.linkType;
+    return `<li>${esc(t)}<br>${link?`<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="${esc(link)}">${type==="Free PDF"?"📄 Free PDF":type==="Library"?"🏛️ Library":"🏢 Publisher"} ↗</a>`:`<span class="muted">🔍 Search in college library</span>`}</li>`;};
+  const list=(arr)=>arr&&arr.length?`<ol>${arr.map(item).join("")}</ol>`:`<p class="muted">Not listed in syllabus PDF.</p>`;
   return `<h3>📕 Text Books</h3>${list(r.textBooks)}<h3>📗 Reference Books</h3>${list(r.referenceBooks)}${r.note?`<p class="muted">${esc(r.note)}</p>`:""}`;
 }
 function referencesView(){
   app.innerHTML=`<h1>📖 Textbook References</h1>
-  <p class="muted">Text Books + Reference Books exactly as listed in the shared RVU syllabus PDFs. If a subject lists none, it says Not listed in syllabus PDF — nothing invented.</p>
+  <p class="muted">Text Books + Reference Books exactly as listed in the shared RVU syllabus PDFs. Links are legal only: 📄 Free PDF (author/publisher free), 🏢 Publisher page, or 🏛️ Library record. No pirated PDFs. If no legal link was verified, it says Search in college library.</p>
   ${CONTENT.subjects.map(s=>`<div class="card" style="margin:12px 0"><h2>${s.icon} ${esc(s.name)} <span class="muted">(${esc(s.code)})</span></h2>${referencesHtml(s)}</div>`).join("")}`;
 }
 function labsView(subjectId){

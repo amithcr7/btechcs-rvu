@@ -476,15 +476,15 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     body.newPage("Textbook References");
     toc.push({ title: "Appendix: Textbook References (from Syllabus PDF)", page: tocPage(), level: 0 });
     body.heading("Appendix: Textbook References", 1);
-    body.para("Text Books and Reference Books exactly as listed in the shared RVU syllabus PDFs. If a subject lists none, it says Not listed in syllabus PDF.", { spaceAfter: 10 });
+    body.para("Text Books and Reference Books exactly as listed in the shared RVU syllabus PDFs. Legal links only (Free PDF / Publisher / Library) are shown under each book on the website References page; books without a verified legal link: search in college library.", { spaceAfter: 10 });
     subjects.forEach((sub: any) => {
       const r = references[sub.id] || {};
       body.heading(`${sub.name} (${sub.code})`, 2);
       body.heading("Text Books", 3);
-      if (r.textBooks?.length) r.textBooks.forEach((b: string, i: number) => body.para(b, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+      if (r.textBooks?.length) r.textBooks.forEach((b: any, i: number) => { body.para(typeof b === "string" ? b : b.title, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 1 }); body.para(b?.link ? `${b.linkType}: ${b.link}` : "Search in college library", { font: "F4", color: GREY, indent: 22, spaceAfter: 3 }); });
       else body.para("Not listed in syllabus PDF.", { font: "F4", color: GREY });
       body.heading("Reference Books", 3);
-      if (r.referenceBooks?.length) r.referenceBooks.forEach((b: string, i: number) => body.para(b, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+      if (r.referenceBooks?.length) r.referenceBooks.forEach((b: any, i: number) => { body.para(typeof b === "string" ? b : b.title, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 1 }); body.para(b?.link ? `${b.linkType}: ${b.link}` : "Search in college library", { font: "F4", color: GREY, indent: 22, spaceAfter: 3 }); });
       else body.para("Not listed in syllabus PDF.", { font: "F4", color: GREY });
       if (r.note) body.para(r.note, { font: "F4", color: GREY });
     });
