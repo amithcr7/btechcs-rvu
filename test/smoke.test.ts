@@ -156,5 +156,22 @@ const pyqItems = pyqStart.questions.map((q:any)=>({qIndex:q.qIndex,choice:PYQ_PR
 res = await req("/api/pyq/submit",{body:{subjectId:"linear-algebra",items:pyqItems}},cookieC);
 const pyqRes = await res.json();
 check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
+
+// Labs from shared syllabus PDF
+check("labs total 61 from PDF", Array.isArray(c2.labs) && c2.labs.length===61, `got ${c2.labs?.length}`);
+const labCounts=Object.fromEntries(SUBJECTS.map((s:any)=>[s.id,c2.labs.filter((l:any)=>l.subjectId===s.id).length]));
+check("lab counts per subject LA15 DS9 DBMS11 OS11 Digital9 Entrep6",
+  labCounts["linear-algebra"]===15&&labCounts["data-structures"]===9&&labCounts["dbms"]===11&&labCounts["operating-systems"]===11&&labCounts["digital-circuits"]===9&&labCounts["entrepreneurial-mindset"]===6,
+  JSON.stringify(labCounts));
+check("every lab aim steps expected viva", c2.labs.every((l:any)=>l.title&&l.aim&&l.steps.length>=3&&l.expected&&l.viva.length>=2));
+check("client labs page/menu/home", clientJs.includes("labsView")&&clientJs.includes("#/labs")&&clientJs.includes("Labs & Practicals"));
+const xpBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
+res=await req("/api/labs/complete",{body:{labId:"data-structures:8",done:true}},cookieC);
+const labRes=await res.json();
+check("mark lab complete saved +30 XP", res.status===200&&labRes.labsDone.includes("data-structures:8")&&labRes.xp===xpBefore+30, JSON.stringify(labRes.xp-xpBefore));
+res=await req("/api/labs/complete",{body:{labId:"data-structures:8",done:true}},cookieC);
+check("lab XP only once", (await res.json()).xp===xpBefore+30);
+res=await req("/api/labs/complete",{body:{labId:"nope:1",done:true}},cookieC);
+check("unknown lab rejected", res.status===404);
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

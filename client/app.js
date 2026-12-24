@@ -31,7 +31,7 @@ function renderDrawer() {
   const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
     `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
     `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
-    `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`,
+    `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
     `<h3>Subjects</h3>`,
     ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
@@ -130,6 +130,7 @@ function homeView() {
   <div class="card"><h3>🎬 Video References</h3><p>2 free videos per subject with Watch-for notes.</p><a class="btn" href="#/videos">Watch</a></div>
   <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
   <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
+  <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).length}/${(CONTENT.labs||[]).length} labs done. Syllabus PDF lab list, aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
   <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>
   <h2 style="margin-top:28px">Alternate / Shared Courses</h2>
@@ -150,8 +151,9 @@ function subjectView(id) {
     <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${done ? "Completed" : "Ready to learn"}</span></div>
     <a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
   }).join("")}
-  <h2>Lab Programs / Practicals</h2>
-  <div class="card"><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>`;
+  <h2>${s.id==="linear-algebra"?"Tutorials":"Lab Programs / Practicals"}</h2>
+  <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open Labs for aim, steps, expected output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
+  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`;
 }
 
 function lessonView(id) {
@@ -392,6 +394,34 @@ function pyqView(){
     };
   }
 }
+
+function labsView(subjectId){
+  const labs=CONTENT.labs||[];
+  const done=new Set(ME.labsDone||[]);
+  const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
+  app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
+  <p class="muted">Exact lab / tutorial list from shared RVU Semester II syllabus PDF. All open, no lock. Mark complete = +30 XP once, saved to your account. <b>${done.size}/${labs.length} done</b></p>
+  <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Subjects (${labs.length})</a>
+  ${CONTENT.subjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
+  ${CONTENT.subjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
+    <h2>${s.icon} ${esc(s.name)} <span class="muted">(${s.code} · ${labs.filter(l=>l.subjectId===s.id).length} ${s.id==="linear-algebra"?"tutorials":"labs"})</span></h2>
+    ${shown.filter(l=>l.subjectId===s.id).map(l=>`<div class="card" style="margin:12px 0">
+      <span class="pill">${esc(l.kind)} ${l.number}</span> ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
+      <h3>${esc(l.title)}</h3>
+      <details><summary><b>Open aim, steps, expected output & viva</b></summary>
+        <p><b>🎯 Aim:</b> ${esc(l.aim)}</p>
+        <h4>Steps</h4><ol>${l.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
+        <p><b>✅ Expected output:</b> ${esc(l.expected)}</p>
+        <h4>Viva Q&A</h4>${l.viva.map(v=>`<details><summary>${esc(v.q)}</summary><p>${esc(v.a)}</p></details>`).join("")}
+      </details>
+      <button class="btn ${done.has(l.id)?"secondary":"good"}" data-lab="${esc(l.id)}" data-done="${done.has(l.id)?"0":"1"}">${done.has(l.id)?"✅ Completed (tap to undo)":"Mark Complete (+30 XP)"}</button>
+    </div>`).join("")}`).join("")}
+  <div id="labMsg"></div>`;
+  app.querySelectorAll("[data-lab]").forEach(b=>b.onclick=async()=>{
+    try{ME={...ME,...(await post("/api/labs/complete",{labId:b.dataset.lab,done:b.dataset.done==="1"}))};renderDrawer();route();}
+    catch(e){document.getElementById("labMsg").innerHTML=`<div class="error">${esc(e.message)}</div>`}
+  });
+}
 function codingView(){
   const list=CONTENT.coding||[];
   app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Simulated terminal. Code is pattern-checked step by step, not run on a real server. +40 XP per challenge, once.</p>
@@ -473,6 +503,7 @@ function route() {
   if (parts[0] === "videos") return videosView();
   if (parts[0] === "mock") return mockView();
   if (parts[0] === "pyq") return pyqView();
+  if (parts[0] === "labs") return labsView(parts[1]);
   if (parts[0] === "coding" && parts[1]) return codingOneView(parts[1]);
   if (parts[0] === "coding") return codingView();
   if (parts[0] === "formula") return formulaView();

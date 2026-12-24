@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS mock_results (
   total INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, subject_id)
 );
+CREATE TABLE IF NOT EXISTS lab_progress (
+  user_id INTEGER NOT NULL, lab_id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, lab_id)
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
 `;

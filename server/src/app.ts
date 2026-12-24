@@ -3,9 +3,12 @@ import subjectsA from "../../content-parts/subjects-a.json";
 import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
 import extra from "../../shared/extra.json";
+import { buildLabs, LAB_XP } from "./labs";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[])];
+export const LABS = buildLabs(SUBJECTS);
+const LAB_INDEX = new Map(LABS.map((l:any)=>[l.id,l]));
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();
 for (const s of SUBJECTS) s.modules.forEach((m: any, i: number) => LESSON_INDEX.set(m.id, { subject: s, module: m, index: i }));
 
@@ -58,6 +61,7 @@ function publicContent() {
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
     videos: VIDEOS,
+    labs: LABS,
     pyqLinks: PYQ_LINKS,
     pyqArchive: PYQ_ARCHIVE,
     formulas: FORMULAS,
@@ -121,6 +125,7 @@ export function createApp(db: Db) {
     const xp = await db.query("SELECT COALESCE(SUM(xp),0)::int AS total FROM xp_events WHERE user_id = $1", [user.id]);
     const days = await db.query("SELECT day FROM activity_days WHERE user_id = $1 ORDER BY day DESC", [user.id]);
     const tutor = await db.query("SELECT count FROM tutor_usage WHERE user_id = $1 AND day = $2", [user.id, today()]).catch(()=>({rows:[]}));
+    const labRows = await db.query("SELECT lab_id FROM lab_progress WHERE user_id = $1 AND done = 1", [user.id]).catch(()=>({rows:[]}));
     const codeXp = await db.query("SELECT event_key FROM xp_events WHERE user_id = $1 AND event_key LIKE 'code:%'", [user.id]);
     const mock = await db.query("SELECT subject_id, best_score, total, attempts FROM mock_results WHERE user_id = $1", [user.id]).catch(()=>({rows:[]}));
     const daily = await db.query(
@@ -138,6 +143,7 @@ export function createApp(db: Db) {
       streak,
       dailyDone: daily.rows[0] ? { correct: daily.rows[0].correct, total: daily.rows[0].total } : null,
       tutorUsedToday: tutor.rows[0]?.count || 0,
+      labsDone: labRows.rows.map((r:any)=>r.lab_id),
       codeDone: codeXp.rows.map((r:any)=>String(r.event_key).slice(5)),
       mockBest: Object.fromEntries(mock.rows.map((r:any)=>[r.subject_id,{best:r.best_score,total:r.total,attempts:r.attempts}])),
     };
@@ -329,6 +335,17 @@ export function createApp(db: Db) {
       return json({ ok: true, correct, total: list.length, results, ...(await stateFor(user)) });
     }
 
+    if (path === "/api/labs/complete" && req.method === "POST") {
+      const { labId, done } = await body();
+      const lab = LAB_INDEX.get(String(labId));
+      if (!lab) return err("Lab not found.", 404);
+      await db.query(
+        `INSERT INTO lab_progress (user_id, lab_id, done, updated_at) VALUES ($1,$2,$3,now())
+         ON CONFLICT (user_id, lab_id) DO UPDATE SET done = EXCLUDED.done, updated_at = now()`,
+        [user.id, lab.id, done === false ? 0 : 1]);
+      if (done !== false) { await awardXp(user.id, `lab:${lab.id}`, LAB_XP); await markActivity(user.id); }
+      return json({ ok: true, labId: lab.id, ...(await stateFor(user)) });
+    }
     if (path === "/api/tutor" && req.method === "POST") {
       const { question } = await body();
       const q = String(question || "").trim().slice(0, 500);
