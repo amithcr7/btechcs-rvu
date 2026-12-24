@@ -80,3 +80,60 @@ export function tutorOffline(question:string):string{
  for(const [keys,ans] of KB) if(keys.some(k=>q.includes(k))) return ans+"\n\nWant one example? Ask: give example.";
  return "Simple answer: I do not have this exact topic in my offline notes yet. Try asking with a keyword like eigenvalue, stack, normalization, deadlock, flip-flop, or business model canvas. Also open that module lesson and read Key Concepts first.";
 }
+
+export const PYQ_ARCHIVE = "https://mnemos-zero.kiseki-kiroku.workers.dev/semester/2";
+export const PYQ_LINKS = [
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000066"},
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000014"},
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000105"},
+ {subjectId:"data-structures",title:"Data Structures CS1006 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000110"},
+ {subjectId:"data-structures",title:"Data Structures CS1006 — Midterm Mar 2024",exam:"Midterm",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000142"},
+ {subjectId:"data-structures",title:"Data Structures & Algorithms CS1020 — CIE 1 Mar 2024",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000104"},
+ {subjectId:"dbms",title:"DBMS CS1211 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000021"},
+ {subjectId:"operating-systems",title:"Operating System CS1103 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000015"},
+ {subjectId:"operating-systems",title:"Operating System CS1103 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000013"},
+ {subjectId:"digital-circuits",title:"Digital Systems & Computer Architecture CS1101 — End-sem Jan 2026 (related, Sem 1)",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000131"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem May 2026",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-001456"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jul 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-001136"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-002188"},
+];
+// PYQ-style PRACTICE (not real papers): topics seen in real RVU papers above, questions written for practice.
+const Q=(subjectId:string,q:string,options:string[],answer:number,explain:string)=>({subjectId,q,options,answer,explain});
+export const PYQ_PRACTICE = [
+ Q("linear-algebra","PYQ-style: Gauss-Jordan elimination is mainly used to solve what?",["Linear equations","Only integrals","Sorting","Graph colouring"],0,"Gauss-Jordan makes augmented matrix into reduced row form to solve linear system."),
+ Q("linear-algebra","PYQ-style: Inverse of A exists only when?",["det(A)=0","det(A) not 0","A is zero","Rank is 0"],1,"Square matrix inverse exists iff determinant is non-zero."),
+ Q("linear-algebra","PYQ-style: Vectors are linearly independent when only solution to c1v1+c2v2=0 is?",["c1=c2=1","c1=c2=0","Any c","c1=1,c2=0"],1,"Independent means no vector is combination of others; only zero coefficients work."),
+ Q("linear-algebra","PYQ-style: Set W={(a,b,c): 2a-5c=11} in R3 is not subspace because?",["No zero vector","Too big","Has 3 variables","a is real"],0,"Subspace must contain zero vector; 0 gives 0=11 false."),
+ Q("linear-algebra","PYQ-style: Eigenvalues are found by solving?",["det(A-lambda I)=0","trace=0","A+I=0","rank=0"],0,"Characteristic equation det(A-lambda I)=0."),
+ Q("linear-algebra","PYQ-style: Orthogonal complement P-perp contains vectors that are?",["Parallel to P","Perpendicular to all vectors in P","Zero only","Same as P"],1,"Dot product with every vector in P is zero."),
+ Q("data-structures","PYQ-style: Infix to postfix conversion uses which structure?",["Queue","Stack","Tree","Hash"],1,"Operators are pushed/popped on stack by precedence."),
+ Q("data-structures","PYQ-style: Circular queue full condition (size n) is?",["front=rear","(rear+1)%n == front","rear=n","front=0"],1,"Next rear position meeting front means full (one slot kept empty)."),
+ Q("data-structures","PYQ-style: malloc() in C does what?",["Frees memory","Allocates one block, uninitialised","Allocates zero memory only","Resizes"],1,"malloc allocates single block; calloc zeroes it."),
+ Q("data-structures","PYQ-style: realloc() is used to?",["Delete list","Change size of allocated block","Sort array","Open file"],1,"realloc grows/shrinks previously allocated memory."),
+ Q("data-structures","PYQ-style: Selection sort each pass does what?",["Swaps neighbours","Finds minimum and places it","Divides array","Uses hash"],1,"Select smallest remaining element and swap to front."),
+ Q("data-structures","PYQ-style: Circular linked list last node points to?",["NULL","First node","Middle","Itself only"],1,"Last node's next points back to head."),
+ Q("dbms","PYQ-style: SQL to remove all rows but keep table structure?",["DROP TABLE","DELETE FROM table","REMOVE","TRUNCATE only drops"],1,"DELETE FROM removes rows; DROP removes table itself."),
+ Q("dbms","PYQ-style: One student has many courses and one course has many students: relationship is?",["1:1","1:N","M:N","None"],2,"Many-to-many needs separate junction table."),
+ Q("dbms","PYQ-style: Foreign key mainly ensures?",["Sorting","Referential integrity","Faster CPU","No duplicates in all columns"],1,"FK value must match a primary key in parent table."),
+ Q("dbms","PYQ-style: INNER JOIN returns?",["All left rows","Only matching rows","All rows both","No rows"],1,"Inner join keeps only matches; outer joins keep unmatched too."),
+ Q("dbms","PYQ-style: 3NF removes which dependency?",["Partial","Transitive","Multivalued","Join"],1,"2NF removes partial, 3NF removes transitive dependency."),
+ Q("dbms","PYQ-style: ACID 'A' means?",["Availability","Atomicity: all or nothing","Accuracy","Access"],1,"Transaction either fully happens or not at all."),
+ Q("operating-systems","PYQ-style: Round Robin scheduling is best for?",["Batch only","Time-sharing fairness","No context switch","Longest job"],1,"Each process gets time quantum in turn."),
+ Q("operating-systems","PYQ-style: Binary semaphore value range is?",["0 or 1","Any integer","Only 2","Negative"],0,"Binary semaphore works like mutex lock 0/1."),
+ Q("operating-systems","PYQ-style: SSTF disk scheduling picks?",["First request","Nearest track request","Last request","Random"],1,"Shortest seek time first = closest head movement."),
+ Q("operating-systems","PYQ-style: Monolithic kernel drawback is?",["Slow always","One bug can crash whole kernel","No drivers","No system calls"],1,"All services in kernel space: fast but less fault isolation."),
+ Q("operating-systems","PYQ-style: Thread vs process: threads of same process share?",["Separate address space","Code/data/heap memory","Nothing","Only PID"],1,"Threads share process memory, have own stack/registers."),
+ Q("operating-systems","PYQ-style: Context switch means?",["Changing wallpaper","Saving state and loading another process","Compiling","Paging only"],1,"CPU switches from one process/thread to another."),
+ Q("digital-circuits","PYQ-style: JK flip-flop J=K=1 gives?",["Hold","Set","Reset","Toggle"],3,"JK toggles output when both inputs 1."),
+ Q("digital-circuits","PYQ-style: 2-to-4 decoder has how many outputs?",["2","4","8","16"],1,"n inputs give 2^n outputs: 2^2=4."),
+ Q("digital-circuits","PYQ-style: K-map grouping must be in sizes?",["Any size","Powers of 2 (1,2,4,8)","Only 3","Only odd"],1,"Groups of 1,2,4,8... simplify expression."),
+ Q("digital-circuits","PYQ-style: Mod-10 counter needs how many flip-flops?",["2","3","4","10"],2,"2^4=16 >=10, so 4 flip-flops."),
+ Q("digital-circuits","PYQ-style: Full adder sum output is?",["A AND B","A XOR B XOR Cin","A OR B","Cin only"],1,"Sum = A xor B xor carry-in."),
+ Q("digital-circuits","PYQ-style: 4-to-1 multiplexer select lines needed?",["1","2","4","8"],1,"2 select lines choose 1 of 4 inputs."),
+ Q("entrepreneurial-mindset","PYQ-style: Business Model Canvas has how many blocks?",["5","7","9","12"],2,"BMC = 9 blocks on one page."),
+ Q("entrepreneurial-mindset","PYQ-style: Value proposition means?",["Price only","Benefit customer gets from product","Office location","Logo"],1,"Why customer chooses you over others."),
+ Q("entrepreneurial-mindset","PYQ-style: Market segmentation means?",["Dividing market into customer groups","Cutting product","Selling shares","Hiring"],0,"Group customers by need, age, income, behaviour etc."),
+ Q("entrepreneurial-mindset","PYQ-style: Break-even point is where?",["Profit maximum","Revenue = total cost","Sales zero","Cost zero"],1,"No profit, no loss point."),
+ Q("entrepreneurial-mindset","PYQ-style: Primary market research is?",["Reading old reports","Collecting new data directly (survey/interview)","Guessing","Copying competitor"],1,"Primary = first-hand new data."),
+ Q("entrepreneurial-mindset","PYQ-style: POCD framework P stands for?",["Price","People","Product","Profit"],1,"People, Opportunity, Context, Deal."),
+];

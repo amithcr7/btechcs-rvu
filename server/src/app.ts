@@ -3,7 +3,7 @@ import subjectsA from "../../content-parts/subjects-a.json";
 import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
 import extra from "../../shared/extra.json";
-import { VIDEOS, FORMULAS, CODING, tutorOffline } from "./features";
+import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[])];
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();
@@ -58,6 +58,8 @@ function publicContent() {
       quiz: s.quiz.map((q: any) => ({ q: q.q, options: q.options })),
     })),
     videos: VIDEOS,
+    pyqLinks: PYQ_LINKS,
+    pyqArchive: PYQ_ARCHIVE,
     formulas: FORMULAS,
     coding: CODING.map(({checks, ...c}) => c),
     alternateCourses: (extra as any).alternateCourses,
@@ -384,6 +386,35 @@ export function createApp(db: Db) {
         ON CONFLICT (user_id,subject_id) DO UPDATE SET best_score=GREATEST(mock_results.best_score,EXCLUDED.best_score),total=EXCLUDED.total,attempts=mock_results.attempts+1,updated_at=now()`,
         [user.id,key,score,total]);
       if (passed) await awardXp(user.id, `mock:${key}:${today()}`, 100);
+      await markActivity(user.id);
+      return json({ok:true,score,total,percent:pct,passed,results,...(await stateFor(user))});
+    }
+
+    if (path === "/api/pyq/start" && req.method === "POST") {
+      const { subjectId, exclude } = await body();
+      let pool = PYQ_PRACTICE.map((q:any,qIndex:number)=>({qIndex,subjectId:q.subjectId,subjectName:SUBJECTS.find((s:any)=>s.id===q.subjectId)?.name||q.subjectId,q:q.q,options:q.options}))
+        .filter((p:any)=>!subjectId || p.subjectId===subjectId);
+      const ex = new Set(Array.isArray(exclude)?exclude:[]);
+      let fresh = pool.filter((p:any)=>!ex.has(String(p.qIndex)));
+      if (fresh.length < 5) fresh = pool;
+      fresh = fresh.sort(()=>Math.random()-0.5).slice(0, Math.min(20, fresh.length));
+      return json({ ok:true, questions:fresh, passPercent:80, note:"PYQ-style practice questions (topics from real RVU papers). These practice questions are NOT real previous papers." });
+    }
+    if (path === "/api/pyq/submit" && req.method === "POST") {
+      const { items, subjectId } = await body();
+      const list = Array.isArray(items)?items:[];
+      let score=0;
+      const results=list.map((a:any)=>{
+        const q=PYQ_PRACTICE[Number(a?.qIndex)];
+        const correct=!!q && Number(a?.choice)===q.answer; if(correct)score++;
+        return {correct, answer:q?.answer, explain:q?.explain, subjectName:SUBJECTS.find((s:any)=>s.id===q?.subjectId)?.name, q:q?.q, options:q?.options};
+      });
+      const total=list.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
+      const key="pyq:"+String(subjectId||"all");
+      await db.query(`INSERT INTO mock_results (user_id,subject_id,best_score,total,attempts,updated_at) VALUES ($1,$2,$3,$4,1,now())
+        ON CONFLICT (user_id,subject_id) DO UPDATE SET best_score=GREATEST(mock_results.best_score,EXCLUDED.best_score),total=EXCLUDED.total,attempts=mock_results.attempts+1,updated_at=now()`,
+        [user.id,key,score,total]);
+      if (passed) await awardXp(user.id, `pyq:${key}:${today()}`, 100);
       await markActivity(user.id);
       return json({ok:true,score,total,percent:pct,passed,results,...(await stateFor(user))});
     }

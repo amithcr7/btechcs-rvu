@@ -144,5 +144,15 @@ check("sql coding passed + xp", codeRes.passed===true && codeRes.codeDone.includ
 res = await req("/api/code/check",{body:{challengeId:"ds-stack",code:"hello"}},cookieC);
 check("bad code rejected with checks", (await res.json()).passed===false);
 
+
+check("pyq links real archive urls", Array.isArray(c2.pyqLinks) && c2.pyqLinks.length>=10 && c2.pyqLinks.every((p:any)=>p.url.startsWith("https://mnemos-zero.kiseki-kiroku.workers.dev/paper/")));
+res = await req("/api/pyq/start",{body:{subjectId:"linear-algebra"}},cookieC);
+const pyqStart = await res.json();
+check("pyq practice subject questions no answers", pyqStart.questions.length===6 && pyqStart.questions.every((q:any)=>q.answer===undefined && q.subjectId==="linear-algebra"));
+const { PYQ_PRACTICE } = await import("../server/src/features");
+const pyqItems = pyqStart.questions.map((q:any)=>({qIndex:q.qIndex,choice:PYQ_PRACTICE[q.qIndex].answer}));
+res = await req("/api/pyq/submit",{body:{subjectId:"linear-algebra",items:pyqItems}},cookieC);
+const pyqRes = await res.json();
+check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

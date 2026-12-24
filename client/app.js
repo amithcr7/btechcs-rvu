@@ -19,7 +19,7 @@ drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDraw
 function renderDrawer() {
   const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
     `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
-    `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`,
+    `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
     `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
     `<h3>Subjects</h3>`,
@@ -118,6 +118,7 @@ function homeView() {
   <h2 style="margin-top:28px">New Tools</h2><div class="grid">
   <div class="card"><h3>🎬 Video References</h3><p>2 free videos per subject with Watch-for notes.</p><a class="btn" href="#/videos">Watch</a></div>
   <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
+  <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
   <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>
   <h2 style="margin-top:28px">Alternate / Shared Courses</h2>
@@ -350,6 +351,40 @@ function mockView(){
     };
   }
 }
+
+function pyqView(){
+  let questions=[],answers=[],seen=JSON.parse(sessionStorage.getItem("pyqSeen")||"[]");
+  app.innerHTML=`<h1>📚 PYQ — Previous Year Question Papers</h1>
+  <div class="card"><p><b>Real RVU papers</b> below open on <b>MNEMOS-ZERO</b>, a <b>student-run archive (not official RV University site)</b>. Papers are from earlier semesters/schemes, so check your course code. <a target="_blank" rel="noopener" href="${CONTENT.pyqArchive}">Open full Sem 2 archive ↗</a></p></div>
+  ${CONTENT.subjects.map(s=>`<h2>${s.icon} ${esc(s.name)}</h2><div class="grid">${(CONTENT.pyqLinks||[]).filter(p=>p.subjectId===s.id).map(p=>`<div class="card"><span class="pill">${esc(p.exam)}</span><h3>${esc(p.title)}</h3><a class="btn" target="_blank" rel="noopener" href="${p.url}">Open Real Paper ↗</a></div>`).join("")||"<p class=muted>No real paper found yet for this subject in archive.</p>"}</div>`).join("")}
+  <h2 style="margin-top:28px">✍️ PYQ-Style Practice (80% Pass)</h2>
+  <div class="card"><p>Practice questions written from topics seen in real RVU papers above. <b>These practice questions are not real papers.</b> Answers + simple explanation after submit. Fresh questions on retry. +100 XP once a day per type when you pass.</p>
+  <label>Choose</label><select id="pyqSubject"><option value="">All Subjects</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join("")}</select>
+  <button class="btn" id="pyqStart">Start PYQ Practice</button><div id="pyqMsg"></div></div><div id="pyqBox"></div>`;
+  document.getElementById("pyqStart").onclick=async()=>{
+    const subjectId=document.getElementById("pyqSubject").value;
+    const r=await post("/api/pyq/start",{subjectId:subjectId||undefined,exclude:seen});
+    questions=r.questions;answers=new Array(questions.length).fill(null);
+    seen=[...seen,...questions.map(q=>String(q.qIndex))];sessionStorage.setItem("pyqSeen",JSON.stringify(seen.slice(-36)));
+    drawPyq();document.getElementById("pyqBox").scrollIntoView();
+  };
+  function drawPyq(results){
+    document.getElementById("pyqBox").innerHTML=questions.map((q,qi)=>`<div class="card" style="margin:12px 0"><span class="pill">${esc(q.subjectName)}</span><br><b>Q${qi+1}. ${esc(q.q)}</b>
+    ${q.options.map((o,oi)=>`<button class="option ${answers[qi]===oi?"selected":""} ${results?(results[qi].answer===oi?"correct":answers[qi]===oi?"wrong":""):""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+    ${results?`<p>${results[qi].correct?"✅ Correct":"❌ Wrong"} — ${esc(results[qi].explain||"")}</p>`:""}</div>`).join("")
+    +(questions.length&&!results?`<button class="btn good" id="pyqSubmit">Submit PYQ Practice</button>`:"")
+    +(results?`<button class="btn" onclick="location.hash='#/pyq';route()">Retry — Fresh Questions</button>`:"");
+    document.querySelectorAll("#pyqBox .option").forEach(b=>b.onclick=()=>{if(!results){answers[+b.dataset.q]=+b.dataset.o;drawPyq()}});
+    const sub=document.getElementById("pyqSubmit");
+    if(sub)sub.onclick=async()=>{
+      if(answers.includes(null)){document.getElementById("pyqMsg").innerHTML=`<div class="error">Answer all questions first.</div>`;return}
+      const r=await post("/api/pyq/submit",{subjectId:document.getElementById("pyqSubject").value||"all",items:questions.map((q,i)=>({qIndex:q.qIndex,choice:answers[i]}))});
+      ME={...ME,...r};renderDrawer();
+      document.getElementById("pyqMsg").innerHTML=`<div class="${r.passed?"success":"error"}">Score <b>${r.score}/${r.total} (${r.percent}%)</b> — ${r.passed?"🎉 PASS (80%+) +100 XP":"Not pass yet. Need 80%. Revise wrong answers, retry fresh."}</div>`;
+      drawPyq(r.results);window.scrollTo(0,0);
+    };
+  }
+}
 function codingView(){
   const list=CONTENT.coding||[];
   app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Simulated terminal. Code is pattern-checked step by step, not run on a real server. +40 XP per challenge, once.</p>
@@ -430,6 +465,7 @@ function route() {
   if (parts[0] === "profile") return profileView();
   if (parts[0] === "videos") return videosView();
   if (parts[0] === "mock") return mockView();
+  if (parts[0] === "pyq") return pyqView();
   if (parts[0] === "coding" && parts[1]) return codingOneView(parts[1]);
   if (parts[0] === "coding") return codingView();
   if (parts[0] === "formula") return formulaView();
