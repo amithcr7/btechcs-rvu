@@ -1,0 +1,1992 @@
+[
+ {
+  "id": "engineering-explorations",
+  "code": "CS1841",
+  "name": "Engineering Explorations",
+  "credits": 3,
+  "ltp": "1-1-2",
+  "icon": "📐",
+  "color": "#f59e0b",
+  "note": "Alternate-semester course: about half the students take it in Semester I and the rest in Semester II, so every student completes both this and Exploring Science.",
+  "overview": "Learn to see and draw engineering objects clearly: freehand sketching, orthographic and isometric projection, CAD software drawing, and 3D printing (additive manufacturing).",
+  "labs": [
+   "Orthographic Projections of Points, Lines, Planes and Solids",
+   "Isometric Projection of Solids",
+   "Learn to create 3D models using Solid Edge software and prepare them for printing using slicing software.",
+   "Slicing STL file and study of the effect of process parameters like layer thickness, Orientation and infill on build time using software",
+   "3D printing of a Simple Cube component by Using Stereolithography (SLA) 3D Printer.",
+   "Modelling components using 3D Scanner of a real-life object of unknown dimensions in reverse engineering.",
+   "AI-Based Sketch to CAD Conversion.",
+   "AI for Conversion of 2D Drawings to 3D Models."
+  ],
+  "flashcards": [
+   {
+    "front": "Orthographic projection",
+    "back": "Flat 2D views (front, top, side) of a 3D object, drawn as if looking straight at it."
+   },
+   {
+    "front": "Isometric projection",
+    "back": "One 3D-looking drawing where the three axes are 120 degrees apart."
+   },
+   {
+    "front": "HP and VP",
+    "back": "Horizontal Plane (top view) and Vertical Plane (front view) in projection drawing."
+   },
+   {
+    "front": "BIS conventions",
+    "back": "Standard drawing rules (lines, symbols, lettering) so every engineer reads the drawing the same way."
+   },
+   {
+    "front": "CAED",
+    "back": "Computer Aided Engineering Drawing: making engineering drawings with software like AutoCAD / Solid Edge."
+   },
+   {
+    "front": "Additive manufacturing",
+    "back": "Making a part layer by layer, like 3D printing. Opposite of cutting material away."
+   },
+   {
+    "front": "Slicing",
+    "back": "Cutting a 3D model into thin layers in software before 3D printing."
+   },
+   {
+    "front": "Reverse engineering",
+    "back": "Scanning a real object to make its digital 3D model."
+   }
+  ],
+  "quiz": [
+   {
+    "q": "Orthographic projection gives which views?",
+    "options": [
+     "Only 3D view",
+     "Front, top and side flat views",
+     "Only photo",
+     "Colour view"
+    ],
+    "answer": 1,
+    "explain": "Orthographic = flat views looking straight at the object."
+   },
+   {
+    "q": "In isometric drawing, axes are separated by?",
+    "options": [
+     "90 degrees",
+     "60 degrees",
+     "120 degrees",
+     "180 degrees"
+    ],
+    "answer": 2,
+    "explain": "Isometric axes are 120 degrees apart."
+   },
+   {
+    "q": "HP means?",
+    "options": [
+     "High Power",
+     "Horizontal Plane",
+     "Height Point",
+     "Hidden Part"
+    ],
+    "answer": 1,
+    "explain": "Top view is drawn on the Horizontal Plane."
+   },
+   {
+    "q": "Additive manufacturing makes parts by?",
+    "options": [
+     "Cutting away",
+     "Melting only",
+     "Adding layer by layer",
+     "Bending"
+    ],
+    "answer": 2,
+    "explain": "3D printing adds material layer by layer."
+   },
+   {
+    "q": "Slicing software is used to?",
+    "options": [
+     "Cut paper",
+     "Convert 3D model into printable layers",
+     "Colour model",
+     "Measure weight"
+    ],
+    "answer": 1,
+    "explain": "Slicer makes layer instructions for the printer."
+   },
+   {
+    "q": "BIS conventions help because?",
+    "options": [
+     "Drawing looks pretty",
+     "Everyone reads drawing in same standard way",
+     "Faster printing",
+     "No need dimensions"
+    ],
+    "answer": 1,
+    "explain": "Standards remove confusion between engineers."
+   },
+   {
+    "q": "STL file is used for?",
+    "options": [
+     "Music",
+     "3D model for printing",
+     "Spreadsheet",
+     "Video"
+    ],
+    "answer": 1,
+    "explain": "STL stores 3D surface triangles for printing."
+   },
+   {
+    "q": "Reverse engineering starts from?",
+    "options": [
+     "Formula",
+     "Real object scan to digital model",
+     "Guess",
+     "Textbook"
+    ],
+    "answer": 1,
+    "explain": "Scan real part, then build CAD model."
+   }
+  ],
+  "modules": [
+   {
+    "id": "engineering-explorations-m1",
+    "title": "Drawing Basics, BIS Conventions and Orthographic Projection of Points, Lines and Planes",
+    "hours": 8,
+    "summary": "Engineering drawing is the language of engineers. You learn BIS standard rules, freehand sketching, CAD basics, reference planes HP/VP, and orthographic projection of points, lines and planes in the first quadrant.",
+    "example": "A house plan is a top view. Front elevation is front view. Together they tell the builder the full shape.",
+    "concepts": [
+     {
+      "term": "Engineering drawing",
+      "simple": "A clear technical drawing with sizes, so another person can make the exact object."
+     },
+     {
+      "term": "BIS conventions",
+      "simple": "Indian standard rules for lines, symbols, scales and lettering in drawings."
+     },
+     {
+      "term": "Freehand sketching",
+      "simple": "Drawing by hand without instruments to quickly show an idea."
+     },
+     {
+      "term": "Reference planes HP/VP",
+      "simple": "HP is horizontal plane for top view, VP is vertical plane for front view."
+     },
+     {
+      "term": "Orthographic projection",
+      "simple": "Flat views of a 3D object: front, top and side, without perspective shrinking."
+     }
+    ],
+    "worked": {
+     "title": "Understand Engineering drawing step by step",
+     "steps": [
+      "Read the meaning: A clear technical drawing with sizes, so another person can make the exact object.",
+      "Connect it to this example: A house plan is a top view. Front elevation is front view. Together they tell the builder the full shape.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "A clear technical drawing with sizes, so another person can make the exact object."
+    },
+    "practice": [
+     {
+      "step": "Sketch a cube freehand and label front, top and side views.",
+      "expected": "Three flat squares with correct labels."
+     },
+     {
+      "step": "Draw projection of a point 30 mm above HP and 20 mm in front of VP.",
+      "expected": "Front view 30 mm above XY line, top view 20 mm below XY line (first angle)."
+     },
+     {
+      "step": "Revise Drawing Basics, BIS Conventions and Orthographic Projection of Points, Lines and Planes: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Engineering drawing?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "A clear technical drawing with sizes, so another person can make the exact object."
+     },
+     {
+      "q": "What is BIS conventions?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Indian standard rules for lines, symbols, scales and lettering in drawings."
+     },
+     {
+      "q": "What is Freehand sketching?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Drawing by hand without instruments to quickly show an idea."
+     }
+    ]
+   },
+   {
+    "id": "engineering-explorations-m2",
+    "title": "Orthographic Projection of Solids",
+    "hours": 6,
+    "summary": "Draw front and top views of right regular solids resting on HP: prisms, pyramids and cube with triangle, square, rectangle, pentagon and hexagon bases.",
+    "example": "A pyramid roof on a building: top view shows base shape with lines to centre, front view shows triangle.",
+    "concepts": [
+     {
+      "term": "Prism",
+      "simple": "Solid with same polygon shape at both ends, like a long triangular bar."
+     },
+     {
+      "term": "Pyramid",
+      "simple": "Solid with polygon base and triangular sides meeting at one apex point."
+     },
+     {
+      "term": "Right regular solid",
+      "simple": "Axis is vertical and base is a regular polygon (all sides equal)."
+     },
+     {
+      "term": "Resting on HP",
+      "simple": "Base sits flat on horizontal plane, so top view shows true base shape."
+     },
+     {
+      "term": "Apex",
+      "simple": "Top point of a pyramid where all triangular faces meet."
+     }
+    ],
+    "worked": {
+     "title": "Understand Prism step by step",
+     "steps": [
+      "Read the meaning: Solid with same polygon shape at both ends, like a long triangular bar.",
+      "Connect it to this example: A pyramid roof on a building: top view shows base shape with lines to centre, front view shows triangle.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Solid with same polygon shape at both ends, like a long triangular bar."
+    },
+    "practice": [
+     {
+      "step": "Draw top and front view of a square pyramid resting on HP.",
+      "expected": "Top: square with diagonals to centre. Front: triangle."
+     },
+     {
+      "step": "Draw views of a hexagonal prism resting on HP.",
+      "expected": "Top: hexagon. Front: rectangle divided into parts."
+     },
+     {
+      "step": "Revise Orthographic Projection of Solids: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Prism?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Solid with same polygon shape at both ends, like a long triangular bar."
+     },
+     {
+      "q": "What is Pyramid?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Solid with polygon base and triangular sides meeting at one apex point."
+     },
+     {
+      "q": "What is Right regular solid?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Axis is vertical and base is a regular polygon (all sides equal)."
+     }
+    ]
+   },
+   {
+    "id": "engineering-explorations-m3",
+    "title": "Isometric Projection",
+    "hours": 6,
+    "summary": "Isometric drawing shows length, width and height in one picture. Learn isometric scale and draw cube, prisms, pyramids, cylinders, cones, spheres and combined solids, and convert isometric to orthographic views.",
+    "example": "Furniture catalogues show a table in isometric view so you see top and two sides together.",
+    "concepts": [
+     {
+      "term": "Isometric scale",
+      "simple": "Special scale (about 0.816 of true length) used in isometric projection."
+     },
+     {
+      "term": "Isometric axes",
+      "simple": "Three axes 120 degrees apart showing length, width, height."
+     },
+     {
+      "term": "Combined solids",
+      "simple": "Two simple solids joined, like cylinder on top of a cube."
+     },
+     {
+      "term": "Conversion",
+      "simple": "Changing isometric view into front/top views and back."
+     },
+     {
+      "term": "Hexahedron",
+      "simple": "A cube: six square faces."
+     }
+    ],
+    "worked": {
+     "title": "Understand Isometric scale step by step",
+     "steps": [
+      "Read the meaning: Special scale (about 0.816 of true length) used in isometric projection.",
+      "Connect it to this example: Furniture catalogues show a table in isometric view so you see top and two sides together.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Special scale (about 0.816 of true length) used in isometric projection."
+    },
+    "practice": [
+     {
+      "step": "Draw isometric view of a cube 40 mm side.",
+      "expected": "Cube with three visible faces, edges at 120 degrees."
+     },
+     {
+      "step": "Convert a simple isometric block into front and top views.",
+      "expected": "Correct flat rectangle views with sizes."
+     },
+     {
+      "step": "Revise Isometric Projection: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Isometric scale?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Special scale (about 0.816 of true length) used in isometric projection."
+     },
+     {
+      "q": "What is Isometric axes?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Three axes 120 degrees apart showing length, width, height."
+     },
+     {
+      "q": "What is Combined solids?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Two simple solids joined, like cylinder on top of a cube."
+     }
+    ]
+   },
+   {
+    "id": "engineering-explorations-m4",
+    "title": "Software Drawing for Real-World Objects",
+    "hours": 5,
+    "summary": "Use CAD software to draw mechanisms (bicycle, gear trains, carts), electric wiring and lighting diagrams, building floor plans, and electronics circuit drawings with layers.",
+    "example": "An architect draws a floor plan in AutoCAD; an electrician uses the wiring diagram to place switches safely.",
+    "concepts": [
+     {
+      "term": "CAD software",
+      "simple": "Computer program to draw accurate 2D/3D designs, e.g. AutoCAD, Solid Edge."
+     },
+     {
+      "term": "Mechanism drawing",
+      "simple": "Drawing of moving parts like gears, ratchets and bicycle chain drive."
+     },
+     {
+      "term": "Wiring diagram",
+      "simple": "Drawing showing how wires, switches, lights and safety devices connect."
+     },
+     {
+      "term": "Floor plan",
+      "simple": "Top view of a building showing rooms, doors and windows with sizes."
+     },
+     {
+      "term": "Layers in CAD",
+      "simple": "Separate transparent sheets for walls, wiring, dimensions etc., can show/hide."
+     }
+    ],
+    "worked": {
+     "title": "Understand CAD software step by step",
+     "steps": [
+      "Read the meaning: Computer program to draw accurate 2D/3D designs, e.g. AutoCAD, Solid Edge.",
+      "Connect it to this example: An architect draws a floor plan in AutoCAD; an electrician uses the wiring diagram to place switches safely.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Computer program to draw accurate 2D/3D designs, e.g. AutoCAD, Solid Edge."
+    },
+    "practice": [
+     {
+      "step": "Draw a simple room floor plan in CAD with door and window.",
+      "expected": "Plan with dimensions and layers named."
+     },
+     {
+      "step": "Draw a simple lighting circuit diagram with switch and lamp.",
+      "expected": "Correct symbols and connections."
+     },
+     {
+      "step": "Revise Software Drawing for Real-World Objects: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is CAD software?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Computer program to draw accurate 2D/3D designs, e.g. AutoCAD, Solid Edge."
+     },
+     {
+      "q": "What is Mechanism drawing?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Drawing of moving parts like gears, ratchets and bicycle chain drive."
+     },
+     {
+      "q": "What is Wiring diagram?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Drawing showing how wires, switches, lights and safety devices connect."
+     }
+    ]
+   },
+   {
+    "id": "engineering-explorations-m5",
+    "title": "Additive Manufacturing and 3D Printing",
+    "hours": 5,
+    "summary": "Additive manufacturing builds parts layer by layer. Learn techniques, materials, 3D printing workflow, slicing, orientation, infill, post-processing, quality checking, and reverse engineering projects.",
+    "example": "A broken plastic knob can be scanned, modelled in CAD and 3D printed instead of buying a full new machine.",
+    "concepts": [
+     {
+      "term": "Additive manufacturing (AM)",
+      "simple": "Making parts by adding material layer by layer, e.g. 3D printing."
+     },
+     {
+      "term": "Slicing",
+      "simple": "Software cuts 3D model into thin layers and makes printer instructions."
+     },
+     {
+      "term": "Infill",
+      "simple": "Inside filling pattern of a printed part; more infill = stronger but slower."
+     },
+     {
+      "term": "Post-processing",
+      "simple": "Cleaning, sanding and finishing after printing."
+     },
+     {
+      "term": "Reverse engineering",
+      "simple": "Scanning a real object to create its CAD model, then printing it."
+     }
+    ],
+    "worked": {
+     "title": "Understand Additive manufacturing (AM) step by step",
+     "steps": [
+      "Read the meaning: Making parts by adding material layer by layer, e.g. 3D printing.",
+      "Connect it to this example: A broken plastic knob can be scanned, modelled in CAD and 3D printed instead of buying a full new machine.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Making parts by adding material layer by layer, e.g. 3D printing."
+    },
+    "practice": [
+     {
+      "step": "Slice a cube STL with two layer heights and compare print time.",
+      "expected": "Thinner layers take more time but smoother finish."
+     },
+     {
+      "step": "Print or simulate a simple geometric shape and check sizes.",
+      "expected": "Printed size close to model size; note errors."
+     },
+     {
+      "step": "Revise Additive Manufacturing and 3D Printing: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Additive manufacturing (AM)?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Making parts by adding material layer by layer, e.g. 3D printing."
+     },
+     {
+      "q": "What is Slicing?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Software cuts 3D model into thin layers and makes printer instructions."
+     },
+     {
+      "q": "What is Infill?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Inside filling pattern of a printed part; more infill = stronger but slower."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "exploring-science",
+  "code": "CS1806",
+  "name": "Exploring Science",
+  "credits": 3,
+  "ltp": "2-0-2",
+  "icon": "🔬",
+  "color": "#06b6d4",
+  "note": "Alternate-semester course paired with Engineering Explorations: about half the students take it in Semester I and the rest in Semester II.",
+  "overview": "Physics behind electronics and future tech: semiconductors and devices, crystal structure, nanomaterials, quantum mechanics and computing basics, and environment / e-waste.",
+  "labs": [
+   "Study of Error Analysis and Propagation using Vernier Callipers.",
+   "Study of Error Analysis and Propagation Screw Gauge.",
+   "Measurement of the grating constant of light using a Diffraction Grating.",
+   "Measurement of the wavelength of light using a Diffraction Grating.",
+   "Determination of unknown resistances and capacitors connected in series and parallel using SEELab 3.0 module.",
+   "Input characteristics of a Bipolar Junction Transistor using SEELab 3.0 module.",
+   "Output characteristics of a Bipolar Junction Transistor using SEELab 3.0 module.",
+   "Investigation of IV Characteristics of a Photodiode and Determination of Planck's Constant using SEELab 3.0 module.",
+   "Study of LDR Characteristics Using Different LEDs",
+   "Measurement of dielectric constant using a RC circuit.",
+   "Investigation of Zener Diode for Voltage Regulation Properties using SEELab 3.0 module.",
+   "Measurement of the thickness of the Given Material using Air Wedge."
+  ],
+  "flashcards": [
+   {
+    "front": "Semiconductor",
+    "back": "Material that conducts between conductor and insulator; conductivity can be controlled by doping."
+   },
+   {
+    "front": "Band theory",
+    "back": "Electrons sit in energy bands; gap between valence and conduction band decides conductor/semiconductor/insulator."
+   },
+   {
+    "front": "Miller indices",
+    "back": "Numbers (h k l) naming crystal planes."
+   },
+   {
+    "front": "Bragg's law",
+    "back": "2d sinθ = nλ, condition for X-ray diffraction from crystal planes."
+   },
+   {
+    "front": "Nanomaterial",
+    "back": "Material with size 1-100 nm; very large surface area for its volume."
+   },
+   {
+    "front": "Qubit",
+    "back": "Quantum bit: can be in superposition of 0 and 1, unlike normal bit."
+   },
+   {
+    "front": "Heisenberg uncertainty",
+    "back": "Cannot measure position and momentum both exactly at same time."
+   },
+   {
+    "front": "E-waste",
+    "back": "Discarded electronic items; contains toxic metals, must be recycled safely."
+   }
+  ],
+  "quiz": [
+   {
+    "q": "In a semiconductor, doping with donor impurity gives?",
+    "options": [
+     "p-type",
+     "n-type",
+     "Insulator",
+     "Superconductor"
+    ],
+    "answer": 1,
+    "explain": "Donor gives extra electrons: n-type."
+   },
+   {
+    "q": "Bragg's law is?",
+    "options": [
+     "E=mc2",
+     "2d sinθ = nλ",
+     "V=IR",
+     "F=ma"
+    ],
+    "answer": 1,
+    "explain": "Used in X-ray diffraction."
+   },
+   {
+    "q": "Miller indices describe?",
+    "options": [
+     "Crystal planes",
+     "Current",
+     "Light colour",
+     "Mass"
+    ],
+    "answer": 0,
+    "explain": "(hkl) names a family of crystal planes."
+   },
+   {
+    "q": "Nanomaterials are special mainly due to?",
+    "options": [
+     "Big size",
+     "High surface area to volume ratio",
+     "Heavy weight",
+     "No atoms"
+    ],
+    "answer": 1,
+    "explain": "Small size gives huge surface area."
+   },
+   {
+    "q": "A qubit can be?",
+    "options": [
+     "Only 0",
+     "Only 1",
+     "Superposition of 0 and 1",
+     "Decimal"
+    ],
+    "answer": 2,
+    "explain": "Superposition is key quantum idea."
+   },
+   {
+    "q": "Zener diode is mainly used as?",
+    "options": [
+     "Amplifier",
+     "Voltage regulator",
+     "Speaker",
+     "Motor"
+    ],
+    "answer": 1,
+    "explain": "Zener keeps voltage almost constant in reverse breakdown."
+   },
+   {
+    "q": "Photodiode converts?",
+    "options": [
+     "Sound to light",
+     "Light to electrical current",
+     "Heat to sound",
+     "Current to heat only"
+    ],
+    "answer": 1,
+    "explain": "Light creates current in photodiode."
+   },
+   {
+    "q": "E-waste is dangerous because it contains?",
+    "options": [
+     "Water",
+     "Toxic heavy metals",
+     "Only plastic",
+     "Sand"
+    ],
+    "answer": 1,
+    "explain": "Lead, mercury etc. harm health and soil."
+   }
+  ],
+  "modules": [
+   {
+    "id": "exploring-science-m1",
+    "title": "Semiconductor Physics and Device Technology",
+    "hours": 7,
+    "summary": "Solids are classified by band theory. Intrinsic and extrinsic semiconductors, electrons and holes, mobility, diode, Zener diode, transistor characteristics, photodiode, LED and solar cells.",
+    "example": "Your phone chip, LED bulb and solar panel all work because semiconductors control electron flow.",
+    "concepts": [
+     {
+      "term": "Band theory",
+      "simple": "Electrons occupy energy bands; small band gap = semiconductor, big gap = insulator."
+     },
+     {
+      "term": "Intrinsic semiconductor",
+      "simple": "Pure semiconductor; electrons and holes are equal in number."
+     },
+     {
+      "term": "Extrinsic semiconductor",
+      "simple": "Doped semiconductor: n-type has extra electrons, p-type has extra holes."
+     },
+     {
+      "term": "Diode",
+      "simple": "Device allowing current mainly in one direction."
+     },
+     {
+      "term": "Solar cell",
+      "simple": "Device converting sunlight directly into electricity."
+     }
+    ],
+    "worked": {
+     "title": "Understand Band theory step by step",
+     "steps": [
+      "Read the meaning: Electrons occupy energy bands; small band gap = semiconductor, big gap = insulator.",
+      "Connect it to this example: Your phone chip, LED bulb and solar panel all work because semiconductors control electron flow.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Electrons occupy energy bands; small band gap = semiconductor, big gap = insulator."
+    },
+    "practice": [
+     {
+      "step": "Draw diode V-I curve and mark knee voltage.",
+      "expected": "Almost no current till knee, then current rises fast."
+     },
+     {
+      "step": "Compare n-type and p-type in a table.",
+      "expected": "Majority carriers: electrons vs holes."
+     },
+     {
+      "step": "Revise Semiconductor Physics and Device Technology: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Band theory?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Electrons occupy energy bands; small band gap = semiconductor, big gap = insulator."
+     },
+     {
+      "q": "What is Intrinsic semiconductor?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Pure semiconductor; electrons and holes are equal in number."
+     },
+     {
+      "q": "What is Extrinsic semiconductor?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Doped semiconductor: n-type has extra electrons, p-type has extra holes."
+     }
+    ]
+   },
+   {
+    "id": "exploring-science-m2",
+    "title": "Crystal Structure",
+    "hours": 7,
+    "summary": "Crystals have repeating unit cells. Learn lattice, crystal systems, Bravais lattices, Miller indices, atomic packing fraction for SC/BCC/FCC, Bragg's law and X-ray diffraction.",
+    "example": "Diamond and silicon chips work because atoms sit in a regular crystal pattern.",
+    "concepts": [
+     {
+      "term": "Unit cell",
+      "simple": "Smallest repeating block of a crystal."
+     },
+     {
+      "term": "Bravais lattice",
+      "simple": "14 standard ways points repeat in 3D crystal space."
+     },
+     {
+      "term": "Miller indices",
+      "simple": "(h k l) numbers naming crystal planes and directions."
+     },
+     {
+      "term": "Atomic packing fraction",
+      "simple": "Fraction of unit cell volume filled by atoms; FCC packs best (0.74)."
+     },
+     {
+      "term": "Bragg's law",
+      "simple": "2d sinθ = nλ for X-ray reflection from crystal planes."
+     }
+    ],
+    "worked": {
+     "title": "Understand Unit cell step by step",
+     "steps": [
+      "Read the meaning: Smallest repeating block of a crystal.",
+      "Connect it to this example: Diamond and silicon chips work because atoms sit in a regular crystal pattern.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Smallest repeating block of a crystal."
+    },
+    "practice": [
+     {
+      "step": "Calculate APF idea for FCC vs SC and say which packs more.",
+      "expected": "FCC 0.74 > SC 0.52, FCC packs more."
+     },
+     {
+      "step": "Find Miller indices for a plane cutting axes at 1,1,∞.",
+      "expected": "Reciprocals 1,1,0 so (110)."
+     },
+     {
+      "step": "Revise Crystal Structure: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Unit cell?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Smallest repeating block of a crystal."
+     },
+     {
+      "q": "What is Bravais lattice?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "14 standard ways points repeat in 3D crystal space."
+     },
+     {
+      "q": "What is Miller indices?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "(h k l) numbers naming crystal planes and directions."
+     }
+    ]
+   },
+   {
+    "id": "exploring-science-m3",
+    "title": "Nanomaterials",
+    "hours": 3,
+    "summary": "Nanomaterials are 1-100 nm in size. High surface area to volume ratio changes properties. Learn top-down and bottom-up synthesis, photolithography, ball milling, CVD, and applications.",
+    "example": "Nano silver in bandages kills bacteria; nano coatings make glass self-cleaning.",
+    "concepts": [
+     {
+      "term": "Nanomaterial",
+      "simple": "Material sized 1 to 100 nanometres with special properties."
+     },
+     {
+      "term": "Surface area to volume ratio",
+      "simple": "Very high for nano size, so surface reactions are much faster."
+     },
+     {
+      "term": "Top-down synthesis",
+      "simple": "Break big material into nano pieces, e.g. ball milling."
+     },
+     {
+      "term": "Bottom-up synthesis",
+      "simple": "Build nano material atom by atom, e.g. chemical vapour deposition."
+     },
+     {
+      "term": "Photolithography",
+      "simple": "Using light patterns to make tiny chip structures."
+     }
+    ],
+    "worked": {
+     "title": "Understand Nanomaterial step by step",
+     "steps": [
+      "Read the meaning: Material sized 1 to 100 nanometres with special properties.",
+      "Connect it to this example: Nano silver in bandages kills bacteria; nano coatings make glass self-cleaning.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Material sized 1 to 100 nanometres with special properties."
+    },
+    "practice": [
+     {
+      "step": "Compare surface area of 1 big cube vs many small cubes same volume.",
+      "expected": "Small cubes total surface area is much larger."
+     },
+     {
+      "step": "List 3 nano applications with benefit.",
+      "expected": "Medicine, coatings, electronics etc. with clear benefit."
+     },
+     {
+      "step": "Revise Nanomaterials: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Nanomaterial?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Material sized 1 to 100 nanometres with special properties."
+     },
+     {
+      "q": "What is Surface area to volume ratio?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Very high for nano size, so surface reactions are much faster."
+     },
+     {
+      "q": "What is Top-down synthesis?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Break big material into nano pieces, e.g. ball milling."
+     }
+    ]
+   },
+   {
+    "id": "exploring-science-m4",
+    "title": "Quantum Mechanics and Quantum Computing",
+    "hours": 10,
+    "summary": "Photoelectric effect, Heisenberg uncertainty, superposition, Hermitian operators, Schrodinger equation, particle in a box, and introduction to qubits, quantum gates and entanglement.",
+    "example": "Quantum computers may solve some problems much faster using qubits in superposition, unlike normal bits.",
+    "concepts": [
+     {
+      "term": "Photoelectric effect",
+      "simple": "Light ejects electrons from metal only above a threshold frequency; Einstein explained with photons."
+     },
+     {
+      "term": "Uncertainty principle",
+      "simple": "Position and momentum cannot both be known exactly together."
+     },
+     {
+      "term": "Superposition",
+      "simple": "Quantum system can be in combination of states until measured."
+     },
+     {
+      "term": "Schrodinger equation",
+      "simple": "Main equation describing how quantum state changes with time."
+     },
+     {
+      "term": "Qubit and entanglement",
+      "simple": "Qubit holds superposition; entangled qubits are linked so measuring one affects the other."
+     }
+    ],
+    "worked": {
+     "title": "Understand Photoelectric effect step by step",
+     "steps": [
+      "Read the meaning: Light ejects electrons from metal only above a threshold frequency; Einstein explained with photons.",
+      "Connect it to this example: Quantum computers may solve some problems much faster using qubits in superposition, unlike normal bits.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Light ejects electrons from metal only above a threshold frequency; Einstein explained with photons."
+    },
+    "practice": [
+     {
+      "step": "Explain why red light may not eject electrons but UV does.",
+      "expected": "Photon energy depends on frequency; UV photons have more energy."
+     },
+     {
+      "step": "Write difference between bit and qubit in 3 lines.",
+      "expected": "Bit 0 or 1; qubit superposition; measurement gives probability."
+     },
+     {
+      "step": "Revise Quantum Mechanics and Quantum Computing: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Photoelectric effect?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Light ejects electrons from metal only above a threshold frequency; Einstein explained with photons."
+     },
+     {
+      "q": "What is Uncertainty principle?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Position and momentum cannot both be known exactly together."
+     },
+     {
+      "q": "What is Superposition?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Quantum system can be in combination of states until measured."
+     }
+    ]
+   },
+   {
+    "id": "exploring-science-m5",
+    "title": "Earth and Environmental Science",
+    "hours": 3,
+    "summary": "Climate science, environmental pollutants, water management, waste and e-waste: composition, health hazards and recycling methods.",
+    "example": "Old phones thrown in dustbin leak lead and mercury into soil and water; proper e-waste recycling recovers metals safely.",
+    "concepts": [
+     {
+      "term": "Environmental pollutant",
+      "simple": "Harmful substance in air, water or soil, e.g. heavy metals, sulfites."
+     },
+     {
+      "term": "Climate modeling",
+      "simple": "Computer models to predict climate change effects."
+     },
+     {
+      "term": "Water management",
+      "simple": "Saving, treating and reusing water wisely."
+     },
+     {
+      "term": "E-waste",
+      "simple": "Discarded electronics with toxic parts and valuable metals."
+     },
+     {
+      "term": "Recycling e-waste",
+      "simple": "Safe collection, dismantling and recovery of metals, reducing pollution."
+     }
+    ],
+    "worked": {
+     "title": "Understand Environmental pollutant step by step",
+     "steps": [
+      "Read the meaning: Harmful substance in air, water or soil, e.g. heavy metals, sulfites.",
+      "Connect it to this example: Old phones thrown in dustbin leak lead and mercury into soil and water; proper e-waste recycling recovers metals safely.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Harmful substance in air, water or soil, e.g. heavy metals, sulfites."
+    },
+    "practice": [
+     {
+      "step": "Make a home e-waste list and where to give it.",
+      "expected": "List with authorised collection point, not dustbin."
+     },
+     {
+      "step": "Suggest 3 water-saving steps with litres saved estimate.",
+      "expected": "Realistic steps with numbers."
+     },
+     {
+      "step": "Revise Earth and Environmental Science: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Environmental pollutant?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Harmful substance in air, water or soil, e.g. heavy metals, sulfites."
+     },
+     {
+      "q": "What is Climate modeling?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Computer models to predict climate change effects."
+     },
+     {
+      "q": "What is Water management?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Saving, treating and reusing water wisely."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "constitution-ethics",
+  "code": "CS1929",
+  "name": "Constitution of India and Professional Ethics",
+  "credits": 2,
+  "ltp": "1-1-0",
+  "icon": "⚖️",
+  "color": "#8b5cf6",
+  "note": "Shared Semester I/II course. Note: scheme table lists CS1929; course page in PDF prints CS1928. PDF gives 15 tutorial hours and no separate lab list, so tutorial tasks are listed.",
+  "overview": "Understand the Indian Constitution: Preamble, Fundamental Rights and Duties, Directive Principles, social justice and inclusivity, plus professional and research ethics.",
+  "labs": [
+   "Tutorial: Preamble values in daily life — case discussion",
+   "Tutorial: Fundamental Rights vs Fundamental Duties — chart work",
+   "Tutorial: Social justice and inclusivity — case study",
+   "Tutorial: Professional ethics dilemma — group discussion",
+   "Tutorial: Democratic institutions and anti-corruption — presentation"
+  ],
+  "flashcards": [
+   {
+    "front": "Preamble",
+    "back": "Introduction of Constitution: Sovereign, Socialist, Secular, Democratic, Republic; Justice, Liberty, Equality, Fraternity."
+   },
+   {
+    "front": "Fundamental Rights",
+    "back": "Articles 12-35: basic rights like equality, freedom, life and liberty."
+   },
+   {
+    "front": "Directive Principles",
+    "back": "Guidelines for government to make welfare policies; not enforceable by court."
+   },
+   {
+    "front": "Fundamental Duties",
+    "back": "Duties of citizens, e.g. respect Constitution, protect environment."
+   },
+   {
+    "front": "Federalism",
+    "back": "Power shared between Centre and States."
+   },
+   {
+    "front": "Judicial review",
+    "back": "Courts can check if laws follow the Constitution."
+   },
+   {
+    "front": "Plagiarism",
+    "back": "Copying others' work and showing as your own; research misconduct."
+   },
+   {
+    "front": "Professional ethics",
+    "back": "Honest, accountable and responsible behaviour at work."
+   }
+  ],
+  "quiz": [
+   {
+    "q": "Fundamental Rights are in which Articles?",
+    "options": [
+     "1-10",
+     "12-35",
+     "36-51",
+     "370 only"
+    ],
+    "answer": 1,
+    "explain": "Articles 12-35."
+   },
+   {
+    "q": "Preamble declares India as?",
+    "options": [
+     "Monarchy",
+     "Sovereign Socialist Secular Democratic Republic",
+     "Colony",
+     "Dictatorship"
+    ],
+    "answer": 1,
+    "explain": "Opening words of Preamble."
+   },
+   {
+    "q": "Directive Principles are?",
+    "options": [
+     "Court enforceable rights",
+     "Guidelines for government welfare policy",
+     "Citizen duties",
+     "Tax rules"
+    ],
+    "answer": 1,
+    "explain": "DPSP guide state policy."
+   },
+   {
+    "q": "Article 23 prohibits?",
+    "options": [
+     "Voting",
+     "Forced labour / human trafficking",
+     "Education",
+     "Trade"
+    ],
+    "answer": 1,
+    "explain": "Article 23: prohibition of forced labour."
+   },
+   {
+    "q": "Plagiarism means?",
+    "options": [
+     "Quoting with credit",
+     "Copying work as your own",
+     "Writing original",
+     "Citing source"
+    ],
+    "answer": 1,
+    "explain": "Research misconduct."
+   },
+   {
+    "q": "Judicial review means courts can?",
+    "options": [
+     "Make laws",
+     "Check laws against Constitution",
+     "Collect tax",
+     "Run elections"
+    ],
+    "answer": 1,
+    "explain": "Courts review constitutionality."
+   },
+   {
+    "q": "Federalism means power is?",
+    "options": [
+     "Only Centre",
+     "Shared Centre and States",
+     "Only States",
+     "Only courts"
+    ],
+    "answer": 1,
+    "explain": "Division of powers."
+   },
+   {
+    "q": "Professional integrity means?",
+    "options": [
+     "Hiding mistakes",
+     "Honesty and accountability at work",
+     "Copying senior",
+     "Ignoring rules"
+    ],
+    "answer": 1,
+    "explain": "Ethical conduct at workplace."
+   }
+  ],
+  "modules": [
+   {
+    "id": "constitution-ethics-m1",
+    "title": "Constitution Basics: Preamble, Rights, Duties and Federalism",
+    "hours": 6,
+    "summary": "History and making of Constitution, Preamble values, Fundamental Rights (Articles 12-35), Directive Principles, Fundamental Duties, separation of powers, federalism and judicial review.",
+    "example": "Right to equality means government cannot treat you unfairly because of religion, caste or gender.",
+    "concepts": [
+     {
+      "term": "Preamble",
+      "simple": "Vision statement: Justice, Liberty, Equality, Fraternity for all citizens."
+     },
+     {
+      "term": "Fundamental Rights",
+      "simple": "Basic human rights protected by Constitution, Articles 12-35."
+     },
+     {
+      "term": "Directive Principles",
+      "simple": "Welfare guidelines for government, Articles 36-51."
+     },
+     {
+      "term": "Separation of powers",
+      "simple": "Legislature makes law, Executive implements, Judiciary interprets."
+     },
+     {
+      "term": "Federalism",
+      "simple": "Centre and States share powers through Union, State and Concurrent lists."
+     }
+    ],
+    "worked": {
+     "title": "Understand Preamble step by step",
+     "steps": [
+      "Read the meaning: Vision statement: Justice, Liberty, Equality, Fraternity for all citizens.",
+      "Connect it to this example: Right to equality means government cannot treat you unfairly because of religion, caste or gender.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Vision statement: Justice, Liberty, Equality, Fraternity for all citizens."
+    },
+    "practice": [
+     {
+      "step": "Write Preamble values with one daily-life example each.",
+      "expected": "Justice, Liberty, Equality, Fraternity with examples."
+     },
+     {
+      "step": "Make Rights vs Duties table with 5 rows.",
+      "expected": "Clear difference with article examples."
+     },
+     {
+      "step": "Revise Constitution Basics: Preamble, Rights, Duties and Federalism: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Preamble?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Vision statement: Justice, Liberty, Equality, Fraternity for all citizens."
+     },
+     {
+      "q": "What is Fundamental Rights?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Basic human rights protected by Constitution, Articles 12-35."
+     },
+     {
+      "q": "What is Directive Principles?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Welfare guidelines for government, Articles 36-51."
+     }
+    ]
+   },
+   {
+    "id": "constitution-ethics-m2",
+    "title": "Constitutional Values, Social Justice and Human Rights",
+    "hours": 6,
+    "summary": "Evolution of constitutional values, social justice and equality, human rights safeguards, inclusivity and cultural diversity, ethical frameworks in governance.",
+    "example": "Reservation and scholarships try to give equal opportunity to communities left behind for centuries.",
+    "concepts": [
+     {
+      "term": "Social justice",
+      "simple": "Fair treatment and equal opportunity for all, especially weaker sections."
+     },
+     {
+      "term": "Equality",
+      "simple": "Equal before law and equal opportunity; Articles 14-18."
+     },
+     {
+      "term": "Human rights",
+      "simple": "Basic rights every person has by being human."
+     },
+     {
+      "term": "Inclusivity",
+      "simple": "Including all groups respectfully, no exclusion."
+     },
+     {
+      "term": "Cultural diversity",
+      "simple": "Many languages, religions and traditions living together."
+     }
+    ],
+    "worked": {
+     "title": "Understand Social justice step by step",
+     "steps": [
+      "Read the meaning: Fair treatment and equal opportunity for all, especially weaker sections.",
+      "Connect it to this example: Reservation and scholarships try to give equal opportunity to communities left behind for centuries.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Fair treatment and equal opportunity for all, especially weaker sections."
+    },
+    "practice": [
+     {
+      "step": "Discuss one social justice scheme and who it helps.",
+      "expected": "Scheme, beneficiaries, constitutional value linked."
+     },
+     {
+      "step": "Give example of inclusivity in college life.",
+      "expected": "Practical example, not only theory."
+     },
+     {
+      "step": "Revise Constitutional Values, Social Justice and Human Rights: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Social justice?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Fair treatment and equal opportunity for all, especially weaker sections."
+     },
+     {
+      "q": "What is Equality?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Equal before law and equal opportunity; Articles 14-18."
+     },
+     {
+      "q": "What is Human rights?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Basic rights every person has by being human."
+     }
+    ]
+   },
+   {
+    "id": "constitution-ethics-m3",
+    "title": "Inclusivity, Dignity of Labour and Marginalized Communities",
+    "hours": 6,
+    "summary": "Unity in diversity, dignity of labour, Articles 23 and 24 against forced and child labour, contributions of marginalized communities and unsung heroes, social welfare legislation.",
+    "example": "Every job — farmer, sanitation worker, teacher, engineer — has dignity; no work is 'small'.",
+    "concepts": [
+     {
+      "term": "Dignity of labour",
+      "simple": "Respect for all honest work and workers."
+     },
+     {
+      "term": "Article 23",
+      "simple": "Prohibits human trafficking and forced labour."
+     },
+     {
+      "term": "Article 24",
+      "simple": "Prohibits child labour in hazardous work below 14 years."
+     },
+     {
+      "term": "Marginalized communities",
+      "simple": "Groups pushed to edges of society needing support and representation."
+     },
+     {
+      "term": "Social welfare legislation",
+      "simple": "Laws for food, education, employment and protection of weaker sections."
+     }
+    ],
+    "worked": {
+     "title": "Understand Dignity of labour step by step",
+     "steps": [
+      "Read the meaning: Respect for all honest work and workers.",
+      "Connect it to this example: Every job — farmer, sanitation worker, teacher, engineer — has dignity; no work is 'small'.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Respect for all honest work and workers."
+    },
+    "practice": [
+     {
+      "step": "Write short note on an unsung hero from marginalized community.",
+      "expected": "Name, contribution, lesson learnt."
+     },
+     {
+      "step": "List 3 welfare laws and their purpose.",
+      "expected": "e.g. RTE, MGNREGA, food security with purpose."
+     },
+     {
+      "step": "Revise Inclusivity, Dignity of Labour and Marginalized Communities: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Dignity of labour?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Respect for all honest work and workers."
+     },
+     {
+      "q": "What is Article 23?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Prohibits human trafficking and forced labour."
+     },
+     {
+      "q": "What is Article 24?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Prohibits child labour in hazardous work below 14 years."
+     }
+    ]
+   },
+   {
+    "id": "constitution-ethics-m4",
+    "title": "Professional and Research Ethics",
+    "hours": 6,
+    "summary": "Foundations of professional ethics, workplace accountability, transparency and integrity, research ethics, misconduct: plagiarism, falsification, fabrication, and ethical dilemma case studies.",
+    "example": "Copying a senior's project report and changing name is plagiarism, even if nobody catches you.",
+    "concepts": [
+     {
+      "term": "Professional ethics",
+      "simple": "Right conduct at work: honesty, accountability, respect, no corruption."
+     },
+     {
+      "term": "Integrity",
+      "simple": "Doing right thing even when nobody is watching."
+     },
+     {
+      "term": "Plagiarism",
+      "simple": "Using others' words/ideas without credit as your own."
+     },
+     {
+      "term": "Falsification",
+      "simple": "Changing research data or results to look better."
+     },
+     {
+      "term": "Fabrication",
+      "simple": "Making up data that was never collected."
+     }
+    ],
+    "worked": {
+     "title": "Understand Professional ethics step by step",
+     "steps": [
+      "Read the meaning: Right conduct at work: honesty, accountability, respect, no corruption.",
+      "Connect it to this example: Copying a senior's project report and changing name is plagiarism, even if nobody catches you.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Right conduct at work: honesty, accountability, respect, no corruption."
+    },
+    "practice": [
+     {
+      "step": "Analyse an ethical dilemma case: options, stakeholders, best action.",
+      "expected": "Clear reasoning, not only final answer."
+     },
+     {
+      "step": "Check a paragraph for plagiarism and rewrite with citation.",
+      "expected": "Original writing with proper credit."
+     },
+     {
+      "step": "Revise Professional and Research Ethics: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Professional ethics?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Right conduct at work: honesty, accountability, respect, no corruption."
+     },
+     {
+      "q": "What is Integrity?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Doing right thing even when nobody is watching."
+     },
+     {
+      "q": "What is Plagiarism?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Using others' words/ideas without credit as your own."
+     }
+    ]
+   },
+   {
+    "id": "constitution-ethics-m5",
+    "title": "Democratic Institutions, Governance and Future Challenges",
+    "hours": 6,
+    "summary": "Democratic institutions and elections, judiciary and constitutional adjudication, governance, accountability, anti-corruption, environmental ethics, sustainable development and future of constitutional democracy.",
+    "example": "Voting, free press, independent courts and RTI together keep government accountable to people.",
+    "concepts": [
+     {
+      "term": "Democratic institutions",
+      "simple": "Parliament, courts, Election Commission etc. that run democracy."
+     },
+     {
+      "term": "Electoral process",
+      "simple": "Free and fair elections by secret ballot, universal adult franchise."
+     },
+     {
+      "term": "Anti-corruption mechanisms",
+      "simple": "Lokpal, CVC, RTI, audits to stop misuse of power."
+     },
+     {
+      "term": "Environmental ethics",
+      "simple": "Duty to protect nature for future generations."
+     },
+     {
+      "term": "Sustainable development",
+      "simple": "Growth meeting today's needs without harming tomorrow's resources."
+     }
+    ],
+    "worked": {
+     "title": "Understand Democratic institutions step by step",
+     "steps": [
+      "Read the meaning: Parliament, courts, Election Commission etc. that run democracy.",
+      "Connect it to this example: Voting, free press, independent courts and RTI together keep government accountable to people.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Parliament, courts, Election Commission etc. that run democracy."
+    },
+    "practice": [
+     {
+      "step": "Explain how RTI helps accountability with example.",
+      "expected": "Citizen asks information, government must reply."
+     },
+     {
+      "step": "Suggest 3 campus sustainable practices.",
+      "expected": "Practical, measurable actions."
+     },
+     {
+      "step": "Revise Democratic Institutions, Governance and Future Challenges: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Democratic institutions?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Parliament, courts, Election Commission etc. that run democracy."
+     },
+     {
+      "q": "What is Electoral process?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Free and fair elections by secret ballot, universal adult franchise."
+     },
+     {
+      "q": "What is Anti-corruption mechanisms?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Lokpal, CVC, RTI, audits to stop misuse of power."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "yoga-wellbeing",
+  "code": "CS1925",
+  "name": "Yoga & Wellbeing",
+  "credits": 2,
+  "ltp": "0-1-2",
+  "icon": "🧘",
+  "color": "#ec4899",
+  "note": "Value-added course (VAC), shared Semester I/II.",
+  "overview": "Improve flexibility, breathing, focus and stress control through yoga: prayers and warm-up, standing/sitting/lying asanas, relaxation, meditation and pranayama. Practice gently; stop if pain.",
+  "labs": [
+   "Assessing Breath Awareness and Mindfulness in Marjalaswasa Practice.",
+   "Demonstrating Cognitive Function and Energy Flow in Super Brain Yoga Practice",
+   "Assessing Physical Abilities and Breath Awareness in Suryanamaskara Practice.",
+   "Exploring Physical Abilities and Psychological Well-being in Bhujangasana Practice",
+   "Exploring Balance and Stability in Vrikshasana Practice.",
+   "Practicing Twisting and Spinal Flexibility in Bharadwajasana Practice.",
+   "Assessing Strength and Alignment in Trikonasana Practice.",
+   "Practicing Back bending and Emotional Release in Ushtrasana Practice.",
+   "Strengthening Lower Back and Legs in Shalabhasana Practice."
+  ],
+  "flashcards": [
+   {
+    "front": "Yoga",
+    "back": "Union of body, breath and mind; practice for health, calm and awareness."
+   },
+   {
+    "front": "Asana",
+    "back": "Yoga posture held with steady breathing."
+   },
+   {
+    "front": "Pranayama",
+    "back": "Breathing exercises controlling inhalation, exhalation and retention."
+   },
+   {
+    "front": "Suryanamaskara",
+    "back": "Sun salutation sequence of postures with breath and mantra."
+   },
+   {
+    "front": "Vrikshasana",
+    "back": "Tree pose for balance and concentration."
+   },
+   {
+    "front": "Bhujangasana",
+    "back": "Cobra pose strengthening back and opening chest."
+   },
+   {
+    "front": "Shavasana",
+    "back": "Corpse pose: full body relaxation lying down."
+   },
+   {
+    "front": "Anulom-Vilom",
+    "back": "Alternate nostril breathing for calm and balance."
+   }
+  ],
+  "quiz": [
+   {
+    "q": "Pranayama means?",
+    "options": [
+     "Posture",
+     "Breathing practice",
+     "Meditation only",
+     "Diet"
+    ],
+    "answer": 1,
+    "explain": "Prana = breath energy, ayama = control."
+   },
+   {
+    "q": "Vrikshasana mainly improves?",
+    "options": [
+     "Balance",
+     "Running speed",
+     "Memory only",
+     "Digestion only"
+    ],
+    "answer": 0,
+    "explain": "Tree pose = balance and focus."
+   },
+   {
+    "q": "Suryanamaskara is?",
+    "options": [
+     "One pose",
+     "Sequence of postures with breath",
+     "Breathing only",
+     "Sleep"
+    ],
+    "answer": 1,
+    "explain": "Sun salutation sequence."
+   },
+   {
+    "q": "Shavasana is for?",
+    "options": [
+     "Strength",
+     "Relaxation",
+     "Twisting",
+     "Jumping"
+    ],
+    "answer": 1,
+    "explain": "Full relaxation pose."
+   },
+   {
+    "q": "Anulom-Vilom is?",
+    "options": [
+     "Alternate nostril breathing",
+     "Fast breathing",
+     "Holding breath long",
+     "Mouth breathing"
+    ],
+    "answer": 0,
+    "explain": "Calming alternate nostril practice."
+   },
+   {
+    "q": "Bhujangasana is which pose?",
+    "options": [
+     "Tree",
+     "Cobra",
+     "Boat",
+     "Plough"
+    ],
+    "answer": 1,
+    "explain": "Cobra pose."
+   },
+   {
+    "q": "Eight stages of yoga are called?",
+    "options": [
+     "Ashtanga",
+     "Bhakti",
+     "Karma",
+     "Jnana only"
+    ],
+    "answer": 0,
+    "explain": "Ashta = eight, anga = limbs."
+   },
+   {
+    "q": "Yoga practice should stop / modify if?",
+    "options": [
+     "Mild stretch",
+     "Sharp pain",
+     "Breathing slow",
+     "Feeling calm"
+    ],
+    "answer": 1,
+    "explain": "Never force through sharp pain."
+   }
+  ],
+  "modules": [
+   {
+    "id": "yoga-wellbeing-m1",
+    "title": "Introduction to Yoga, Prayers, Warm-up and Suryanamaskara",
+    "hours": 6,
+    "summary": "Meaning, aims and history of yoga, eight stages, relevance today, Shanthi and Loka Kalyana mantras, warm-up practices and Suryanamaskara/Pragya Yoga with mantra and breathing.",
+    "example": "10 minutes morning Suryanamaskara wakes body and mind better than scrolling phone in bed.",
+    "concepts": [
+     {
+      "term": "Meaning of yoga",
+      "simple": "Union of body, mind and breath for health and inner calm."
+     },
+     {
+      "term": "Eight stages (Ashtanga)",
+      "simple": "Yama, Niyama, Asana, Pranayama, Pratyahara, Dharana, Dhyana, Samadhi."
+     },
+     {
+      "term": "Warm-up kriyas",
+      "simple": "Gentle movements like Marjalaswasa (cat stretch) to prepare body."
+     },
+     {
+      "term": "Super Brain Yoga",
+      "simple": "Simple squat with ear hold said to improve focus and energy."
+     },
+     {
+      "term": "Suryanamaskara",
+      "simple": "12-step sun salutation sequence linking posture, breath and mantra."
+     }
+    ],
+    "worked": {
+     "title": "Understand Meaning of yoga step by step",
+     "steps": [
+      "Read the meaning: Union of body, mind and breath for health and inner calm.",
+      "Connect it to this example: 10 minutes morning Suryanamaskara wakes body and mind better than scrolling phone in bed.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Union of body, mind and breath for health and inner calm."
+    },
+    "practice": [
+     {
+      "step": "Practice warm-up + 3 rounds Suryanamaskara slowly with breath.",
+      "expected": "Body warm, breathing steady, no pain."
+     },
+     {
+      "step": "Write eight stages with one-line meaning.",
+      "expected": "Correct order and simple meaning."
+     },
+     {
+      "step": "Revise Introduction to Yoga, Prayers, Warm-up and Suryanamaskara: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Meaning of yoga?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Union of body, mind and breath for health and inner calm."
+     },
+     {
+      "q": "What is Eight stages (Ashtanga)?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Yama, Niyama, Asana, Pranayama, Pratyahara, Dharana, Dhyana, Samadhi."
+     },
+     {
+      "q": "What is Warm-up kriyas?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Gentle movements like Marjalaswasa (cat stretch) to prepare body."
+     }
+    ]
+   },
+   {
+    "id": "yoga-wellbeing-m2",
+    "title": "Standing and Sitting Asanas",
+    "hours": 6,
+    "summary": "Standing: Trikonasana, Veerabhadrasana, Vrikshasana, Tadasana, Tiryak Tadasana, Utkatasana. Sitting: Baddha Konasana, Bharadwajasana.",
+    "example": "Vrikshasana (tree pose) trains balance needed in sports and daily life; Tadasana corrects posture.",
+    "concepts": [
+     {
+      "term": "Trikonasana",
+      "simple": "Triangle pose: stretches sides, legs and spine."
+     },
+     {
+      "term": "Veerabhadrasana",
+      "simple": "Warrior pose: strength in legs and focus."
+     },
+     {
+      "term": "Vrikshasana",
+      "simple": "Tree pose: balance on one leg, improves concentration."
+     },
+     {
+      "term": "Tadasana",
+      "simple": "Mountain pose: correct standing posture and alignment."
+     },
+     {
+      "term": "Bharadwajasana",
+      "simple": "Sitting twist improving spinal flexibility and digestion."
+     }
+    ],
+    "worked": {
+     "title": "Understand Trikonasana step by step",
+     "steps": [
+      "Read the meaning: Triangle pose: stretches sides, legs and spine.",
+      "Connect it to this example: Vrikshasana (tree pose) trains balance needed in sports and daily life; Tadasana corrects posture.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Triangle pose: stretches sides, legs and spine."
+    },
+    "practice": [
+     {
+      "step": "Hold Vrikshasana 30 seconds each side near wall support.",
+      "expected": "Balance improving, breath steady."
+     },
+     {
+      "step": "Practice Trikonasana both sides with alignment check.",
+      "expected": "Straight legs, open chest, no strain."
+     },
+     {
+      "step": "Revise Standing and Sitting Asanas: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Trikonasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Triangle pose: stretches sides, legs and spine."
+     },
+     {
+      "q": "What is Veerabhadrasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Warrior pose: strength in legs and focus."
+     },
+     {
+      "q": "What is Vrikshasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Tree pose: balance on one leg, improves concentration."
+     }
+    ]
+   },
+   {
+    "id": "yoga-wellbeing-m3",
+    "title": "More Asanas: Backbends, Twists and Forward Bends",
+    "hours": 6,
+    "summary": "Ardha Chakrasana, Mandukasana, Ushtrasana, Gomukhasana, Janushirasana, Dhanurasana, Shashankasana — flexibility of spine, shoulders and hips.",
+    "example": "Long sitting in class stiffens back; gentle backbend and forward bend restore movement.",
+    "concepts": [
+     {
+      "term": "Ushtrasana",
+      "simple": "Camel pose: deep backbend opening chest; do carefully."
+     },
+     {
+      "term": "Dhanurasana",
+      "simple": "Bow pose: strengthens back and legs, stretches front body."
+     },
+     {
+      "term": "Gomukhasana",
+      "simple": "Cow-face pose: shoulder and hip stretch."
+     },
+     {
+      "term": "Janushirasana",
+      "simple": "Head-to-knee forward bend stretching hamstrings and spine."
+     },
+     {
+      "term": "Shashankasana",
+      "simple": "Hare pose: calming forward bend, relaxes back and mind."
+     }
+    ],
+    "worked": {
+     "title": "Understand Ushtrasana step by step",
+     "steps": [
+      "Read the meaning: Camel pose: deep backbend opening chest; do carefully.",
+      "Connect it to this example: Long sitting in class stiffens back; gentle backbend and forward bend restore movement.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Camel pose: deep backbend opening chest; do carefully."
+    },
+    "practice": [
+     {
+      "step": "Practice Shashankasana and Janushirasana gently 1 minute.",
+      "expected": "Stretch without pain, slow breathing."
+     },
+     {
+      "step": "Note which pose is hard and why; modify with support.",
+      "expected": "Honest observation and safe modification."
+     },
+     {
+      "step": "Revise More Asanas: Backbends, Twists and Forward Bends: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Ushtrasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Camel pose: deep backbend opening chest; do carefully."
+     },
+     {
+      "q": "What is Dhanurasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Bow pose: strengthens back and legs, stretches front body."
+     },
+     {
+      "q": "What is Gomukhasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Cow-face pose: shoulder and hip stretch."
+     }
+    ]
+   },
+   {
+    "id": "yoga-wellbeing-m4",
+    "title": "Lying, Relaxative and Meditative Asanas",
+    "hours": 6,
+    "summary": "Lying: Pawanamuktasana, Sarvangasana, Naukasana, Halasana, Chakrasana, Bhujangasana, Shalabhasana, Dhanurasana, Yoga Nidra. Relaxative: Makarasana, Sukhasana, Padmasana, Vajrasana, Shavasana.",
+    "example": "Shavasana after practice lets body absorb benefits and mind become quiet before study.",
+    "concepts": [
+     {
+      "term": "Bhujangasana",
+      "simple": "Cobra pose strengthening lower back, opening chest."
+     },
+     {
+      "term": "Shalabhasana",
+      "simple": "Locust pose strengthening back and legs."
+     },
+     {
+      "term": "Naukasana",
+      "simple": "Boat pose strengthening core muscles."
+     },
+     {
+      "term": "Yoga Nidra",
+      "simple": "Guided deep relaxation, 'yogic sleep', for stress release."
+     },
+     {
+      "term": "Shavasana",
+      "simple": "Final relaxation lying still with slow breathing."
+     }
+    ],
+    "worked": {
+     "title": "Understand Bhujangasana step by step",
+     "steps": [
+      "Read the meaning: Cobra pose strengthening lower back, opening chest.",
+      "Connect it to this example: Shavasana after practice lets body absorb benefits and mind become quiet before study.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Cobra pose strengthening lower back, opening chest."
+    },
+    "practice": [
+     {
+      "step": "Practice Bhujangasana and Shalabhasana 3 rounds each.",
+      "expected": "Back strength feel, no neck strain."
+     },
+     {
+      "step": "Do 5 minutes Shavasana / Yoga Nidra and note mind state.",
+      "expected": "Calmer breathing and relaxed body."
+     },
+     {
+      "step": "Revise Lying, Relaxative and Meditative Asanas: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Bhujangasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Cobra pose strengthening lower back, opening chest."
+     },
+     {
+      "q": "What is Shalabhasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Locust pose strengthening back and legs."
+     },
+     {
+      "q": "What is Naukasana?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Boat pose strengthening core muscles."
+     }
+    ]
+   },
+   {
+    "id": "yoga-wellbeing-m5",
+    "title": "Pranayama: Breathing Practices",
+    "hours": 6,
+    "summary": "Mantra and breathing: chest, abdominal and yogic breathing; Puraka, Rechaka, Kumbhaka; Anulom-Vilom, Nadishodhan, Suryabhedana, Chandrabhedana, Bhastrika, Bhramari, Sheetali, Shitkari, Kapalabhati.",
+    "example": "Slow Anulom-Vilom for 5 minutes before exam reduces anxiety and improves focus.",
+    "concepts": [
+     {
+      "term": "Puraka / Rechaka / Kumbhaka",
+      "simple": "Inhalation / exhalation / breath retention in pranayama."
+     },
+     {
+      "term": "Anulom-Vilom",
+      "simple": "Alternate nostril breathing balancing mind and body."
+     },
+     {
+      "term": "Bhramari",
+      "simple": "Humming bee breath calming mind and ears."
+     },
+     {
+      "term": "Kapalabhati",
+      "simple": "Fast forceful exhalations cleansing and energising; avoid if BP/pregnancy issues."
+     },
+     {
+      "term": "Sheetali / Shitkari",
+      "simple": "Cooling breaths through mouth reducing body heat."
+     }
+    ],
+    "worked": {
+     "title": "Understand Puraka / Rechaka / Kumbhaka step by step",
+     "steps": [
+      "Read the meaning: Inhalation / exhalation / breath retention in pranayama.",
+      "Connect it to this example: Slow Anulom-Vilom for 5 minutes before exam reduces anxiety and improves focus.",
+      "Write the key words in your own simple English.",
+      "Check: can you explain it to a friend in 30 seconds without looking?"
+     ],
+     "answer": "Inhalation / exhalation / breath retention in pranayama."
+    },
+    "practice": [
+     {
+      "step": "Practice Anulom-Vilom 5 minutes without retention first.",
+      "expected": "Slow steady breath, calm mind."
+     },
+     {
+      "step": "Practice Bhramari 7 rounds and note effect.",
+      "expected": "Relaxed feeling, reduced tension."
+     },
+     {
+      "step": "Revise Pranayama: Breathing Practices: write 5 key points from memory, then check with Key Concepts above.",
+      "expected": "5 correct key points in your own simple English."
+     }
+    ],
+    "questions": [
+     {
+      "q": "What is Puraka / Rechaka / Kumbhaka?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Inhalation / exhalation / breath retention in pranayama."
+     },
+     {
+      "q": "What is Anulom-Vilom?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Alternate nostril breathing balancing mind and body."
+     },
+     {
+      "q": "What is Bhramari?",
+      "hint": "Use the simple meaning from Key Concepts.",
+      "a": "Humming bee breath calming mind and ears."
+     }
+    ]
+   }
+  ]
+ }
+]

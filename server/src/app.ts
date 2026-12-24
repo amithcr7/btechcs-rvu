@@ -2,11 +2,12 @@ import type { Db } from "./db";
 import subjectsA from "../../content-parts/subjects-a.json";
 import subjectsB from "../../content-parts/subjects-b.json";
 import subjectsC from "../../content-parts/subjects-c.json";
+import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
 import { buildLabs, LAB_XP } from "./labs";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 
-export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[])];
+export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
 export const LABS = buildLabs(SUBJECTS);
 const LAB_INDEX = new Map(LABS.map((l:any)=>[l.id,l]));
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();

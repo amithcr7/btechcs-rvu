@@ -81,6 +81,26 @@ const GUIDES: Record<string, { steps: string[]; expected: string; viva: [string,
       ["How will money come?", "Simple revenue idea: who pays, how much, and main costs. Numbers must look realistic."],
     ],
   },
+  "engineering-explorations": {
+    steps: ["Read the aim and note given sizes / object name.","Draw / model step by step: first light construction lines or basic CAD shapes, then final dark lines / features.","Check views, dimensions, layers or print settings (slicing, orientation, infill) as applicable.","Save/print output and write 3-line conclusion: what you made and one error you fixed."],
+    expected: "Neat drawing / CAD model / printed part matching given sizes, with views or settings labelled and conclusion written.",
+    viva: [["Front view and top view difference?","Front view shows height+width; top view shows width+depth."],["Why slicing settings matter in 3D printing?","Layer height, orientation and infill change strength, finish and print time."]],
+  },
+  "exploring-science": {
+    steps: ["Note aim, apparatus (SEELab module / instrument) and least count where applicable.","Take readings carefully in a table; repeat 3 times and average.","Calculate result with formula and units; estimate error.","Write conclusion and one source of error with how to reduce it."],
+    expected: "Reading table, calculation with units, result with error estimate and conclusion.",
+    viva: [["Why repeat readings?","Averaging reduces random error."],["What is least count?","Smallest value the instrument can measure."]],
+  },
+  "constitution-ethics": {
+    steps: ["Read the topic / case and underline key constitutional or ethical values.","Discuss in group: who is affected, which Articles/principles apply.","Prepare chart / short presentation with one real-life example.","Write conclusion in your own words; cite source if you used one."],
+    expected: "Chart/presentation linking topic to Constitution/ethics with real example and clear conclusion.",
+    viva: [["Which Article/value applies here?","Name the Article or ethical principle and explain in simple words."],["Why does this matter in daily life?","Give one practical example affecting citizens or workplace."]],
+  },
+  "yoga-wellbeing": {
+    steps: ["Warm up gently; empty stomach preferred; stop if sharp pain or dizziness.","Practice the asana/breathing slowly with correct alignment and steady breath.","Hold/repeat as instructed; observe breath, balance and body sensation.","Relax in Shavasana and note effect on body and mind."],
+    expected: "Safe practice with steady breathing, observation note on balance/flexibility/calmness.",
+    viva: [["What benefit does this practice give?","Name physical and mental benefit in simple words."],["What precaution will you take?","Warm up, no forcing, modify/stop on pain, breathe normally."]],
+  },
 };
 
 export function buildLabs(subjects: any[]) {

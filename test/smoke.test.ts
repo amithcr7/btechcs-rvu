@@ -19,8 +19,8 @@ const req = (path: string, opts: any = {}, cookie = "") =>
 const cookieOf = (res: Response) => (res.headers.get("set-cookie") || "").split(";")[0];
 
 // Content coverage
-check("6 subjects", SUBJECTS.length === 6, `got ${SUBJECTS.length}`);
-check("30 modules", SUBJECTS.every((s: any) => s.modules.length === 5));
+check("10 subjects (6 main + 4 alternate/shared)", SUBJECTS.length === 10, `got ${SUBJECTS.length}`);
+check("50 modules (10 subjects x 5)", SUBJECTS.every((s: any) => s.modules.length === 5));
 check("every module has summary/example/concepts/worked/practice/questions",
   SUBJECTS.every((s: any) => s.modules.every((m: any) =>
     m.summary && m.example && m.concepts.length >= 4 && m.worked.steps.length >= 3 &&
@@ -35,7 +35,8 @@ let res = await req("/healthz");
 check("health ok", res.status === 200 && (await res.json()).ok === true);
 res = await req("/api/content");
 const content = await res.json();
-check("content API subjects", content.subjects.length === 6);
+check("content API subjects", content.subjects.length === 10);
+check("new subjects present with note+5 modules+quiz+flashcards", ["engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>{const s=content.subjects.find((x:any)=>x.id===id);return s&&s.note&&s.modules.length===5&&s.quiz.length===8&&s.flashcards.length===8;}));
 check("quiz answers not leaked", content.subjects.every((s: any) => s.quiz.every((q: any) => q.answer === undefined)));
 
 // Register user A
@@ -118,7 +119,7 @@ check("logout invalidates session", res.status === 401);
 // --- New features ---
 res = await req("/api/content");
 const c2 = await res.json();
-check("12 videos, 2 per subject", c2.videos.length===12 && SUBJECTS.every((s:any)=>c2.videos.filter((v:any)=>v.subjectId===s.id).length===2));
+check("12 videos, 2 per main subject (new subjects: none unverified)", c2.videos.length===12 && SUBJECTS.slice(0,6).every((s:any)=>c2.videos.filter((v:any)=>v.subjectId===s.id).length===2));
 check("video ids valid format", c2.videos.every((v:any)=>/^[A-Za-z0-9_-]{11}$/.test(v.youtubeId)));
 const clientJs = await Bun.file(new URL("../client/app.js", import.meta.url)).text();
 check("videos play in-page via nocookie embed, no YouTube navigation", clientJs.includes("youtube-nocookie.com/embed/") && clientJs.includes("video-facade") && !clientJs.includes("youtube.com/watch"));
@@ -158,10 +159,10 @@ const pyqRes = await res.json();
 check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
 
 // Labs from shared syllabus PDF
-check("labs total 61 from PDF", Array.isArray(c2.labs) && c2.labs.length===61, `got ${c2.labs?.length}`);
+check("labs total 95 from PDF (61 main + 34 new)", Array.isArray(c2.labs) && c2.labs.length===95, `got ${c2.labs?.length}`);
 const labCounts=Object.fromEntries(SUBJECTS.map((s:any)=>[s.id,c2.labs.filter((l:any)=>l.subjectId===s.id).length]));
-check("lab counts per subject LA15 DS9 DBMS11 OS11 Digital9 Entrep6",
-  labCounts["linear-algebra"]===15&&labCounts["data-structures"]===9&&labCounts["dbms"]===11&&labCounts["operating-systems"]===11&&labCounts["digital-circuits"]===9&&labCounts["entrepreneurial-mindset"]===6,
+check("lab counts per subject",
+  labCounts["linear-algebra"]===15&&labCounts["data-structures"]===9&&labCounts["dbms"]===11&&labCounts["operating-systems"]===11&&labCounts["digital-circuits"]===9&&labCounts["entrepreneurial-mindset"]===6&&labCounts["engineering-explorations"]===8&&labCounts["exploring-science"]===12&&labCounts["constitution-ethics"]===5&&labCounts["yoga-wellbeing"]===9,
   JSON.stringify(labCounts));
 check("every lab aim steps expected viva", c2.labs.every((l:any)=>l.title&&l.aim&&l.steps.length>=3&&l.expected&&l.viva.length>=2));
 check("client labs page/menu/home", clientJs.includes("labsView")&&clientJs.includes("#/labs")&&clientJs.includes("Labs & Practicals"));

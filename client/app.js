@@ -44,6 +44,7 @@ function subjectProgress(s) {
   const done = s.modules.filter((m) => ME?.progress?.[m.id]).length;
   return { done, total: s.modules.length, pct: Math.round((done / s.modules.length) * 100) };
 }
+function totalLessons(){return CONTENT.subjects.reduce((a,s)=>a+s.modules.length,0);}
 function badges() {
   const doneCount = Object.values(ME?.progress || {}).filter(Boolean).length;
   const quizBest = Object.values(ME?.quizzes || {});
@@ -51,11 +52,11 @@ function badges() {
   return [
     ["🌱", "First Step", "Finish 1 lesson", doneCount >= 1],
     ["📚", "Bookworm", "Finish 5 lessons", doneCount >= 5],
-    ["🚀", "Halfway Hero", "Finish 15 lessons", doneCount >= 15],
-    ["🏆", "Course Champion", "Finish all 30 lessons", doneCount >= 30],
+    ["🚀", "Halfway Hero", `Finish ${Math.ceil(totalLessons()/2)} lessons`, doneCount >= Math.ceil(totalLessons()/2)],
+    ["🏆", "Course Champion", `Finish all ${totalLessons()} lessons`, doneCount >= totalLessons()],
     ["🎯", "Subject Master", "Finish 1 full subject", subjectDone >= 1],
     ["🧠", "Quiz Star", "Score 80%+ in any quiz", quizBest.some((q) => q.total && q.best / q.total >= 0.8)],
-    ["👑", "Quiz King/Queen", "Score 80%+ in all 6 quizzes", quizBest.length >= 6 && quizBest.every((q) => q.best / q.total >= 0.8)],
+    ["👑", "Quiz King/Queen", `Score 80%+ in all ${CONTENT.subjects.length} quizzes`, quizBest.length >= CONTENT.subjects.length && quizBest.every((q) => q.best / q.total >= 0.8)],
     ["🔥", "7-Day Streak", "Study 7 days in a row", (ME?.streak || 0) >= 7],
     ["⭐", "XP Hunter", "Earn 1000 XP", (ME?.xp || 0) >= 1000],
   ];
@@ -66,9 +67,9 @@ function authView(mode = "login") {
   app.innerHTML = `
   <section class="hero"><h1>🎓 BTech Hons RVU</h1>
   <p><b>RV University B.Tech. (Hons.) CSE — Semester II Study Website</b></p>
-  <p>Simple-English lessons for all 6 main subjects. Learn step by step, earn XP and badges.</p>
+  <p>Simple-English lessons for all ${CONTENT.subjects.length} Semester II subjects (6 main + alternate/shared). Learn step by step, earn XP and badges.</p>
   <p><span class="pill">CIE 70 (min 28)</span><span class="pill">SEE 30 (min 12)</span><span class="pill">Pass 40</span></p></section>
-  <div class="grid">${CONTENT.subjects.map((s) => `<div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3><p class="muted">${s.code} · ${s.credits} credits · 5 modules</p><p>${esc(s.overview)}</p></div>`).join("")}</div>
+  <div class="grid">${CONTENT.subjects.map((s) => `<div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3><p class="muted">${s.code} · ${s.credits} credits · 5 modules</p>${s.note?`<p><span class="pill">Alternate / Shared</span></p>`:""}<p>${esc(s.overview)}</p></div>`).join("")}</div>
   <div class="card" style="max-width:520px;margin:22px auto">
     <h2>${isReg ? "Create account" : mode === "reset" ? "Forgot password" : "Login"}</h2>
     <div id="authMsg"></div>
@@ -111,15 +112,15 @@ function homeView() {
   app.innerHTML = `
   ${code ? `<div class="success"><b>Save your recovery code:</b> <code>${esc(code)}</code><br>If you forget your password, this code resets it. We cannot show it again. <button class="btn secondary" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(code)}')">Copy</button></div>` : ""}
   <section class="hero"><h1>Hello, ${esc(ME.user.name)} 👋</h1>
-  <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak · ${totalDone}/30 lessons done</p>
-  <div class="bar"><div style="width:${Math.round(totalDone / 30 * 100)}%"></div></div>
+  <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak · ${totalDone}/${totalLessons()} lessons done</p>
+  <div class="bar"><div style="width:${Math.round(totalDone / totalLessons() * 100)}%"></div></div>
   ${next ? `<a class="btn" href="#/lesson/${next.m.id}">▶ Continue: ${esc(next.s.name)} — ${esc(next.m.title)}</a>` : `<p>🎉 All lessons finished. Great work!</p>`}
   <a class="btn secondary" href="#/daily">⚡ Daily Challenge ${ME.dailyDone ? "(done today ✅)" : ""}</a>
   <a class="btn secondary" href="#/plan">🗓️ Study Plan</a></section>
   <h2>Your Subjects</h2>
   <div class="grid">${CONTENT.subjects.map((s) => { const p = subjectProgress(s); const q = ME.quizzes[s.id]; return `
     <div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3>
-    <p class="muted">${s.code} · ${s.credits} credits · L-T-P ${s.ltp}</p><p>${esc(s.overview)}</p>
+    <p class="muted">${s.code} · ${s.credits} credits · L-T-P ${s.ltp}</p>${s.note?`<p><span class="pill">Alternate / Shared</span> <span class="muted">${esc(s.note)}</span></p>`:""}<p>${esc(s.overview)}</p>
     <div class="bar"><div style="width:${p.pct}%"></div></div>
     <p class="muted">${p.done}/${p.total} modules ${q ? `· Quiz best ${q.best}/${q.total}` : ""}</p>
     <a class="btn" href="#/subject/${s.id}">Open Subject</a>
@@ -127,14 +128,12 @@ function homeView() {
     <a class="btn secondary" href="#/flashcards/${s.id}">Flashcards</a></div>`; }).join("")}
   </div>
   <h2 style="margin-top:28px">New Tools</h2><div class="grid">
-  <div class="card"><h3>🎬 Video References</h3><p>2 free videos per subject with Watch-for notes.</p><a class="btn" href="#/videos">Watch</a></div>
+  <div class="card"><h3>🎬 Video References</h3><p>Free videos for main subjects with Watch-for notes, play in same screen.</p><a class="btn" href="#/videos">Watch</a></div>
   <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
   <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
   <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).length}/${(CONTENT.labs||[]).length} labs done. Syllabus PDF lab list, aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
-  <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>
-  <h2 style="margin-top:28px">Alternate / Shared Courses</h2>
-  <div class="grid">${CONTENT.alternateCourses.map((c) => `<div class="card"><h3>${esc(c.name)}</h3><p class="muted">${c.code} · ${c.credits} credits</p><p>${esc(c.note)}</p></div>`).join("")}</div>`;
+  <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>`;
 }
 
 function subjectView(id) {
@@ -142,7 +141,7 @@ function subjectView(id) {
   if (!s) return notFound();
   app.innerHTML = `<p><a href="#/">← Home</a></p>
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
-  <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p><p>${esc(s.overview)}</p>
+  <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
   <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a></section>
   <h2>Modules (all open)</h2>
   ${s.modules.map((m, i) => {
@@ -173,7 +172,7 @@ function lessonView(id) {
   <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
   <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
   <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
-  <h2>🎬 Watch Reference</h2><p class="muted">Tap a video — it plays here on this page.</p>${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0">${videoEmbed(v)}<b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p></div>`).join("")}
+  ${(CONTENT.videos||[]).some(v=>v.subjectId===s.id)?`<h2>🎬 Watch Reference</h2><p class="muted">Tap a video — it plays here on this page.</p>`:""}${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0">${videoEmbed(v)}<b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p></div>`).join("")}
   <h2>🛠️ Hands-On Practice</h2>
   ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
   <h2>❓ Check Your Understanding</h2>
@@ -446,7 +445,7 @@ function formulaView(){
   app.innerHTML=`<h1>🧮 Linear Algebra Formula Sheet</h1>
   <p><a class="btn good" href="/api/notes.pdf">⬇ Download Formula + Notes PDF</a></p>
   <div class="card">${(CONTENT.formulas||[]).map(([n,f])=>`<div class="concept"><b>${esc(n)}</b><br><code>${esc(f)}</code></div>`).join("")}</div>
-  <h2>Notes Download</h2><div class="card"><p>PDF contains this formula sheet + simple-English notes summary of all 30 modules.</p>
+  <h2>Notes Download</h2><div class="card"><p>PDF contains this formula sheet + simple-English notes summary of all ${totalLessons()} modules.</p>
   <a class="btn" href="/api/notes.pdf">⬇ Download PDF Notes</a></div>`;
 }
 // AI Tutor floating
