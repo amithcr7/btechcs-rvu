@@ -33,6 +33,7 @@ function renderDrawer() {
     `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
     `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`, `<a href="#/references">📖 Textbook References</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
+    ...(ME?.user?.isAdmin ? [`<a href="#/admin">🛡️ Admin — Users</a>`] : []),
     `<h3>Subjects</h3>`,
     ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
   document.getElementById("drawerLinks").innerHTML = links.join("");
@@ -544,6 +545,70 @@ function renderTutor(){
   document.querySelectorAll(".tutor-chip").forEach(b=>b.onclick=()=>ask(b.textContent));
 }
 
+
+function adminView(){
+  if(!ME?.user?.isAdmin){
+    app.innerHTML=`<div class="card"><h2>🛡️ Admin access only</h2><p class="muted">This page is only for the admin login.</p><a class="btn" href="#/">Go Home</a></div>`;
+    return;
+  }
+  app.innerHTML=`<h1>🛡️ Admin — Registered Users</h1><p class="muted">Loading users...</p>`;
+  api("/api/admin/users").then((data)=>{
+    let query="", sortKey="joinedAt", sortDir=1;
+    const fmt=(v)=>v?new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}):"—";
+    const visible=()=>{
+      const q=query.trim().toLowerCase();
+      return data.users.filter(u=>!q||(u.name+" "+u.email).toLowerCase().includes(q))
+        .sort((a,b)=>{
+          const x=a[sortKey], y=b[sortKey];
+          const cmp=typeof x==="number" ? x-y : String(x||"").localeCompare(String(y||""));
+          return cmp*sortDir;
+        });
+    };
+    const draw=()=>{
+      const users=visible();
+      const arrow=(k)=>sortKey===k?(sortDir===1?" ↑":" ↓"):"";
+      app.innerHTML=`<h1>🛡️ Admin — Registered Users</h1>
+      <div class="grid">
+        <div class="card"><h3>👥 Total Users</h3><p style="font-size:30px;margin:4px 0"><b>${data.totalUsers}</b></p></div>
+        <div class="card"><h3>📚 Lessons Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.lessonsDone,0)}</b></p><p class="muted">${data.totalLessons} lessons per student</p></div>
+        <div class="card"><h3>🧪 Labs Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.labsDone,0)}</b></p><p class="muted">${data.totalLabs} labs per student</p></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <label>Search name or email</label>
+        <input id="adminSearch" placeholder="Type name or email" value="${esc(query)}">
+        <button class="btn good" id="adminCsv">⬇ Export CSV (${users.length} shown)</button>
+        <span class="muted">Tap a column heading to sort. Passwords are never shown.</span>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr>
+            ${[["name","Name"],["email","Email"],["joinedAt","Joined"],["lastActivityAt","Last Activity"],["xp","XP"],["lessonsDone","Lessons"],["labsDone","Labs"],["streak","Streak"]].map(([k,label])=>`<th><button class="admin-sort" data-sort="${k}">${label}${arrow(k)}</button></th>`).join("")}
+          </tr></thead>
+          <tbody>${users.map(u=>`<tr>
+            <td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${fmt(u.joinedAt)}</td><td>${fmt(u.lastActivityAt)}</td>
+            <td>⭐ ${u.xp}</td><td>${u.lessonsDone}/${data.totalLessons}</td><td>${u.labsDone}/${data.totalLabs}</td><td>🔥 ${u.streak}</td>
+          </tr>`).join("")||`<tr><td colspan="8" class="muted">No user found.</td></tr>`}</tbody>
+        </table></div>
+      </div>`;
+      const input=document.getElementById("adminSearch");
+      input.oninput=()=>{query=input.value;const pos=input.selectionStart;draw();const next=document.getElementById("adminSearch");next.focus();next.setSelectionRange(pos,pos);};
+      document.querySelectorAll(".admin-sort").forEach(b=>b.onclick=()=>{
+        if(sortKey===b.dataset.sort)sortDir*=-1;else{sortKey=b.dataset.sort;sortDir=1;}
+        draw();
+      });
+      document.getElementById("adminCsv").onclick=()=>{
+        const cell=(v)=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+        const csv=["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days)",
+          ...users.map(u=>[u.name,u.email,u.joinedAt,u.lastActivityAt,u.xp,u.lessonsDone,u.labsDone,u.streak].map(cell).join(","))].join("\r\n");
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+        a.download="btech-hons-rvu-users.csv";a.click();URL.revokeObjectURL(a.href);
+      };
+    };
+    draw();
+  }).catch((e)=>{
+    app.innerHTML=`<div class="error">Could not load admin users. ${esc(e.message)}</div><a class="btn" href="#/">Go Home</a>`;
+  });
+}
+
 function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="#/">Go Home</a></div>`; }
 
 function route() {
@@ -574,6 +639,7 @@ function route() {
   if (parts[0] === "coding") return codingView();
   if (parts[0] === "references") return referencesView();
   if (parts[0] === "formula") return formulaView();
+  if (parts[0] === "admin") return adminView();
   return notFound();
 }
 async function loadMe() {

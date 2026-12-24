@@ -219,5 +219,28 @@ res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:stackLab.p
 check("full program with own lines passes", (await res.json()).passed===true);
 res=await req("/api/labs/check",{body:{labId:"nope:1",code:"x"}},cookieC);
 check("unknown lab check rejected", res.status===404);
+
+// Admin page/API: only ADMIN_EMAILS (default amithp1529@gmail.com)
+res=await req("/api/admin/users");
+check("admin API rejects unauthenticated (403)", res.status===403, `got ${res.status}`);
+res=await req("/api/admin/users",{},cookieC);
+check("admin API rejects non-admin user (403)", res.status===403, `got ${res.status}`);
+res=await req("/api/admin/users.csv",{},cookieC);
+check("admin CSV rejects non-admin user (403)", res.status===403, `got ${res.status}`);
+check("non-admin state hides admin flag", (await (await req("/api/me",{},cookieC)).json()).user.isAdmin===false);
+res=await req("/api/auth/register",{body:{name:"Amith Admin",email:"amithp1529@gmail.com",password:"adminpassword123",paceHours:3}});
+const cookieAdmin=cookieOf(res);
+const adminReg=await res.json();
+check("admin register flagged isAdmin", res.status===201&&adminReg.user.isAdmin===true, JSON.stringify(adminReg.user));
+res=await req("/api/admin/users",{},cookieAdmin);
+const adminData=await res.json();
+check("admin users list totals + fields", res.status===200&&adminData.totalUsers>=3&&adminData.users.every((u:any)=>u.name&&u.email&&u.joinedAt&&u.lastActivityAt&&typeof u.xp==="number"&&typeof u.lessonsDone==="number"&&typeof u.labsDone==="number"&&typeof u.streak==="number"), JSON.stringify(adminData).slice(0,300));
+check("admin list progress counts for user two", (()=>{const u=adminData.users.find((x:any)=>x.email==="two@example.com");return u&&u.xp>0&&u.labsDone>=2&&u.streak>=1;})());
+check("admin API never leaks password/recovery hashes", !JSON.stringify(adminData).includes("password")&&!JSON.stringify(adminData).includes("recovery")&&!JSON.stringify(adminData).includes("pbkdf2"));
+res=await req("/api/admin/users.csv",{},cookieAdmin);
+const adminCsv=await res.text();
+check("admin CSV export", res.status===200&&adminCsv.startsWith("Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak")&&adminCsv.includes("two@example.com")&&!adminCsv.includes("pbkdf2"));
+check("client admin page hidden unless isAdmin + search/sort/csv", clientJs.includes("adminView")&&clientJs.includes("ME?.user?.isAdmin")&&clientJs.includes("#/admin")&&clientJs.includes("adminSearch")&&clientJs.includes("data-sort")&&clientJs.includes("Export CSV"));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

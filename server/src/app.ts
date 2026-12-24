@@ -52,6 +52,12 @@ function newRecoveryCode(): string {
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
+export function adminEmails(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS?.trim() || "amithp1529@gmail.com";
+  return new Set(raw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+}
+export const isAdminUser = (user: any) => !!user && adminEmails().has(String(user.email || "").trim().toLowerCase());
+
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
 }
@@ -141,7 +147,7 @@ export function createApp(db: Db) {
     if (!daySet.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
     while (daySet.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
     return {
-      user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours },
+      user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours, isAdmin: isAdminUser(user) },
       progress: Object.fromEntries(progress.rows.map((r: any) => [r.lesson_id, !!r.done])),
       quizzes: Object.fromEntries(quizzes.rows.map((r: any) => [r.subject_id, { best: r.best_score, total: r.total, attempts: r.attempts }])),
       xp: xp.rows[0].total,
@@ -152,6 +158,59 @@ export function createApp(db: Db) {
       codeDone: codeXp.rows.map((r:any)=>String(r.event_key).slice(5)),
       mockBest: Object.fromEntries(mock.rows.map((r:any)=>[r.subject_id,{best:r.best_score,total:r.total,attempts:r.attempts}])),
     };
+  }
+
+  async function adminUsers() {
+    const lessonIds = [...LESSON_INDEX.keys()];
+    const labIds = LABS.map((l: any) => l.id);
+    const { rows } = await db.query(
+      `SELECT u.id, u.name, u.email, u.created_at AS joined_at,
+         COALESCE(x.xp, 0)::int AS xp,
+         COALESCE(lp.lessons_done, 0)::int AS lessons_done,
+         COALESCE(bp.labs_done, 0)::int AS labs_done,
+         GREATEST(
+           u.created_at,
+           COALESCE(s.last_session, u.created_at),
+           COALESCE(lp.last_lesson, u.created_at),
+           COALESCE(bp.last_lab, u.created_at),
+           COALESCE(x.last_xp, u.created_at),
+           COALESCE(q.last_quiz, u.created_at),
+           COALESCE(m.last_mock, u.created_at),
+           COALESCE(a.last_day, u.created_at)
+         ) AS last_activity_at
+       FROM users u
+       LEFT JOIN (SELECT user_id, SUM(xp) AS xp, MAX(created_at) AS last_xp FROM xp_events GROUP BY user_id) x ON x.user_id = u.id
+       LEFT JOIN (SELECT user_id, COUNT(*) FILTER (WHERE done = 1 AND lesson_id = ANY($1::text[])) AS lessons_done,
+                         MAX(updated_at) AS last_lesson FROM lesson_progress GROUP BY user_id) lp ON lp.user_id = u.id
+       LEFT JOIN (SELECT user_id, COUNT(*) FILTER (WHERE done = 1 AND lab_id = ANY($2::text[])) AS labs_done,
+                         MAX(updated_at) AS last_lab FROM lab_progress GROUP BY user_id) bp ON bp.user_id = u.id
+       LEFT JOIN (SELECT user_id, MAX(created_at) AS last_session FROM auth_sessions GROUP BY user_id) s ON s.user_id = u.id
+       LEFT JOIN (SELECT user_id, MAX(updated_at) AS last_quiz FROM quiz_results GROUP BY user_id) q ON q.user_id = u.id
+       LEFT JOIN (SELECT user_id, MAX(updated_at) AS last_mock FROM mock_results GROUP BY user_id) m ON m.user_id = u.id
+       LEFT JOIN (SELECT user_id, MAX(day)::timestamp AS last_day FROM activity_days GROUP BY user_id) a ON a.user_id = u.id
+       ORDER BY u.created_at ASC, u.id ASC`,
+      [lessonIds, labIds]);
+    const days = await db.query("SELECT user_id, day FROM activity_days ORDER BY day DESC");
+    const daysByUser = new Map<number, Set<string>>();
+    for (const r of days.rows) {
+      if (!daysByUser.has(r.user_id)) daysByUser.set(r.user_id, new Set());
+      daysByUser.get(r.user_id)!.add(String(r.day).slice(0, 10));
+    }
+    const streakFor = (userId: number) => {
+      const set = daysByUser.get(userId) || new Set<string>();
+      let streak = 0;
+      const cursor = new Date();
+      if (!set.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
+      while (set.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+      return streak;
+    };
+    const iso = (v: any) => (v ? new Date(v).toISOString() : null);
+    return rows.map((r: any) => ({
+      id: r.id, name: r.name, email: r.email,
+      joinedAt: iso(r.joined_at), lastActivityAt: iso(r.last_activity_at),
+      xp: r.xp, lessonsDone: r.lessons_done, labsDone: r.labs_done,
+      streak: streakFor(r.id),
+    }));
   }
 
   return async function handle(req: Request): Promise<Response> {
@@ -186,7 +245,7 @@ export function createApp(db: Db) {
           [String(name).trim(), cleanEmail, await hashSecret(String(password)), await hashSecret(recoveryCode), pace]);
         const token = await startSession(rows[0].id);
         await markActivity(rows[0].id);
-        return json({ ok: true, user: { id: rows[0].id, name: rows[0].name, email: rows[0].email, paceHours: rows[0].pace_hours }, recoveryCode },
+        return json({ ok: true, user: { id: rows[0].id, name: rows[0].name, email: rows[0].email, paceHours: rows[0].pace_hours, isAdmin: isAdminUser(rows[0]) }, recoveryCode },
           201, { "set-cookie": sessionCookie(token) });
       } catch (e: any) {
         if (String(e?.message || e).includes("unique") || String(e?.code) === "23505")
@@ -209,7 +268,7 @@ export function createApp(db: Db) {
       await clearFails("login_attempts", cleanEmail);
       const token = await startSession(user.id);
       await markActivity(user.id);
-      return json({ ok: true, user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours } },
+      return json({ ok: true, user: { id: user.id, name: user.name, email: user.email, paceHours: user.pace_hours, isAdmin: isAdminUser(user) } },
         200, { "set-cookie": sessionCookie(token) });
     }
 
@@ -238,6 +297,29 @@ export function createApp(db: Db) {
     if (path === "/api/me" && req.method === "GET") {
       if (!user) return err("Not logged in.", 401);
       return json({ ok: true, ...(await stateFor(user)) });
+    }
+    if (path.startsWith("/api/admin/")) {
+      if (!isAdminUser(user)) return err("Admin access only.", 403);
+      if (path === "/api/admin/users" && req.method === "GET") {
+        const users = await adminUsers();
+        return json({ ok: true, totalUsers: users.length, totalLessons: LESSON_INDEX.size, totalLabs: LABS.length, users });
+      }
+      if (path === "/api/admin/users.csv" && req.method === "GET") {
+        const users = await adminUsers();
+        const cell = (v: any) => {
+          let text = String(v ?? "");
+          if (/^[=+\-@]/.test(text)) text = "'" + text;
+          return '"' + text.replace(/"/g, '""') + '"';
+        };
+        const csv = ["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days)",
+          ...users.map((u: any) => [u.name, u.email, u.joinedAt, u.lastActivityAt, u.xp, u.lessonsDone, u.labsDone, u.streak].map(cell).join(","))].join("\r\n") + "\r\n";
+        return new Response(csv, { headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=btech-hons-rvu-users.csv",
+          "cache-control": "no-store",
+        }});
+      }
+      return err("Not found.", 404);
     }
     if (!user) return err("Please login first.", 401);
 
