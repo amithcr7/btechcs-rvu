@@ -302,21 +302,28 @@ function lessonView(id) {
   const { s, m, i } = found;
   const done = !!ME.progress[m.id];
   const next = s.modules[i + 1];
+  const isMaths = s.id === "linear-algebra" && (m.mathsPractice || []).length > 0;
   app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p>
   <h1>${s.icon} Module ${i + 1}: ${esc(m.title)}</h1>
   <p><span class="pill">${m.hours} hours</span><span class="pill">${done ? "✅ Completed" : "Not completed yet"}</span></p>
-  <div class="card"><h3>📌 In Simple Words</h3><p>${esc(m.summary)}</p>
-  <h3>🌍 Real-Life Example</h3><p>${esc(m.example)}</p></div>
+  ${isMaths
+    ? `<div class="card"><h3>📌 Short Notes</h3><p>${esc(m.summary)}</p><p class="muted">Maths = short notes + more practice questions. Try each question first, then tap Show solution.</p></div>`
+    : `<div class="card"><h3>📌 In Simple Words</h3><p>${esc(m.summary)}</p>
+  <h3>🌍 Real-Life Example</h3><p>${esc(m.example)}</p></div>`}
   <h2>Key Concepts</h2>
   ${m.concepts.map((c) => `<div class="concept"><b>${esc(c.term)}</b><br>${esc(c.simple)}${c.algorithm ? `<div class="dsa-example"><b>Algorithm</b><ol>${c.algorithm.map((step) => `<li>${esc(step)}</li>`).join("")}</ol><b>Example Code (C)</b><pre class="lab-io">${esc(c.code)}</pre><b>Output</b><pre class="lab-io">${esc(c.output)}</pre></div>` : ""}</div>`).join("")}
-  <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
+  ${isMaths ? "" : `<div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
   <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
-  <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
+  <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>`}
   ${(CONTENT.videos||[]).some(v=>v.subjectId===s.id)?`<h2>🎬 Watch Reference</h2><p class="muted">Tap a video — it plays here on this page.</p>`:""}${(CONTENT.videos||[]).filter(v=>v.subjectId===s.id).map(v=>`<div class="card" style="margin:10px 0">${videoEmbed(v)}<b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)} · ${esc(v.module)}</span><p>${esc(v.watchFor)}</p></div>`).join("")}
-  <h2>🛠️ Hands-On Practice</h2>
+  ${isMaths
+    ? `<h2>✏️ Practice Questions — Easy / Medium / Hard</h2>
+  <p class="muted">9 questions for this module. Solve on paper first. Then tap Show solution to check step by step.</p>
+  ${["Easy", "Medium", "Hard"].map((level) => `<h3>${level} Questions</h3>` + m.mathsPractice.filter((q) => q.level === level).map((q, n) => `<div class="card" style="margin:10px 0"><span class="pill">${level} ${n + 1}</span><p><b>${esc(q.q)}</b></p><details><summary>Show solution</summary><pre class="lab-io" style="white-space:pre-wrap">${esc(q.solution)}</pre></details></div>`).join("")).join("")}`
+    : `<h2>🛠️ Hands-On Practice</h2>
   ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
   <h2>❓ Check Your Understanding</h2>
-  ${m.questions.map((q) => `<details><summary>${esc(q.q)}</summary><p class="muted">Hint: ${esc(q.hint)}</p><p><b>Answer:</b> ${esc(q.a)}</p></details>`).join("")}
+  ${m.questions.map((q) => `<details><summary>${esc(q.q)}</summary><p class="muted">Hint: ${esc(q.hint)}</p><p><b>Answer:</b> ${esc(q.a)}</p></details>`).join("")}`}
   <div id="lessonMsg"></div>
   <button class="btn good" id="completeBtn">${done ? "✅ Completed (tap to undo)" : "Mark Complete (+50 XP)"}</button>
   ${next ? `<a class="btn secondary" href="#/lesson/${next.id}">Next Module →</a>` : `<a class="btn secondary" href="#/quiz/${s.id}">Take Subject Quiz →</a>`}`;

@@ -455,12 +455,13 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
       toc.push({ title: `${modLabel}  ${title}`, page: tocPage(), level: 1 });
       body.para(`${sub.name.toUpperCase()} (${sub.code})`, { size: 9.5, font: "F2", color: TEAL, spaceAfter: 2 });
       body.heading(`${modLabel}: ${title}`, 2);
+      const isMaths = sub.id === "linear-algebra" && (m.mathsPractice || []).length > 0;
       const terms = (m.concepts || []).map((c: any) => cleanText(c.term));
       body.table(["Study time (approx.)", "Main terms to learn"],
         [[`${m.hours ?? "-"} hours`, terms.join(", ")]],
         [130, CONTENT_W - 130], { size: 9.5 });
 
-      body.heading("1. Simple summary", 3);
+      body.heading(isMaths ? "1. Short notes" : "1. Simple summary", 3);
       body.para(m.summary || "");
       body.heading("2. Key points to remember", 3);
       for (const c of m.concepts || []) {
@@ -474,11 +475,11 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
           body.codeBlock("Output", c.output || "");
         }
       }
-      if (m.example) {
+      if (!isMaths && m.example) {
         body.heading("3. Real-life example", 3);
         body.box("", [m.example], { fill: LIGHT_TEAL });
       }
-      if (m.worked) {
+      if (!isMaths && m.worked) {
         body.heading("4. Worked example (step by step)", 3);
         body.para(m.worked.title || "", { font: "F2", color: NAVY, spaceAfter: 4 });
         (m.worked.steps || []).forEach((s: string, i: number) =>
@@ -487,16 +488,31 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
       }
       const remember = REMEMBER[sub.id]?.[mi];
       if (remember?.length) {
-        body.heading("5. Formula / code / must-remember box", 3);
+        body.heading(isMaths ? "3. Formula / must-remember box" : "5. Formula / code / must-remember box", 3);
         body.box("", remember, { mono: true });
       }
-      body.heading("6. Exam tips", 3);
-      for (const tip of examTips(sub, m)) body.bullet(tip);
-      body.heading("7. Practice questions (answers given)", 3);
-      (m.questions || []).slice(0, 3).forEach((q: any, qi: number) => {
-        body.para(q.q, { prefix: `Q${qi + 1}.`, font: "F2", spaceAfter: 2 });
-        body.para(q.a, { prefix: "Ans.", indent: 14, spaceAfter: 8 });
-      });
+      if (isMaths) {
+        // Maths: more questions, different difficulty, solution after each.
+        body.heading("4. Practice questions with solutions (Easy / Medium / Hard)", 3);
+        body.para("Try each question on paper first. Then read the solution given just after it.", { font: "F4", color: GREY });
+        for (const level of ["Easy", "Medium", "Hard"]) {
+          body.heading(`${level} questions`, 3);
+          m.mathsPractice.filter((q: any) => q.level === level).forEach((q: any, qi: number) => {
+            body.para(q.q, { prefix: `${level} Q${qi + 1}.`, font: "F2", spaceAfter: 2 });
+            String(q.solution).split("\n").forEach((line: string, li: number) =>
+              body.para(line, { prefix: li === 0 ? "Solution:" : "", indent: 14, spaceAfter: 2 }));
+            body.gap(6);
+          });
+        }
+      } else {
+        body.heading("6. Exam tips", 3);
+        for (const tip of examTips(sub, m)) body.bullet(tip);
+        body.heading("7. Practice questions (answers given)", 3);
+        (m.questions || []).slice(0, 3).forEach((q: any, qi: number) => {
+          body.para(q.q, { prefix: `Q${qi + 1}.`, font: "F2", spaceAfter: 2 });
+          body.para(q.a, { prefix: "Ans.", indent: 14, spaceAfter: 8 });
+        });
+      }
       body.para("Tick when done:  [ ] Summary read   [ ] Key points learnt   [ ] Worked example done myself   [ ] Practice questions tried",
         { size: 9.5, color: GREY, spaceAfter: 0 });
     });
@@ -601,22 +617,34 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
   front.newPage("How to use these notes");
   front.heading("How to Use These Notes", 1);
   front.para("These notes are written in very simple English. Every module follows the same fixed order, so you always know where to look:", { spaceAfter: 8 });
+  const isMathsPdf = singleSubject && subjects[0].id === "linear-algebra";
   front.table(["Section in every module", "What to do"],
-    [["1. Simple summary", "Read first. This is the full module in short."],
-     ["2. Key points to remember", "Learn these definitions. Most exam questions come from here."],
-     ["3. Real-life example", "Connect the topic to daily life. It helps you remember."],
-     ["4. Worked example", "Cover the steps, try yourself, then check step by step."],
-     ["5. Formula / code box", "Revise this box one day before the exam."],
-     ["6. Exam tips", "How to write answers and get full marks."],
-     ["7. Practice questions", "Try without seeing answers. Then check."]],
+    isMathsPdf
+      ? [["1. Short notes", "Read first. Maths notes are short on purpose."],
+         ["2. Key points to remember", "Learn these definitions and rules."],
+         ["3. Formula box", "Revise this box one day before the exam."],
+         ["4. Practice questions", "9 per module: Easy, Medium, Hard. Try on paper first, solution is given after each question."]]
+      : [["1. Simple summary", "Read first. This is the full module in short."],
+         ["2. Key points to remember", "Learn these definitions. Most exam questions come from here."],
+         ["3. Real-life example", "Connect the topic to daily life. It helps you remember."],
+         ["4. Worked example", "Cover the steps, try yourself, then check step by step."],
+         ["5. Formula / code box", "Revise this box one day before the exam."],
+         ["6. Exam tips", "How to write answers and get full marks."],
+         ["7. Practice questions", "Try without seeing answers. Then check."]],
     [190, CONTENT_W - 190]);
   front.heading("A good study method (repeat for every module)", 3);
-  ["Read the summary slowly, one time.",
-   "Read key points and say each definition aloud in your own words.",
-   "Do the worked example on paper without looking at the steps.",
-   "Answer the 3 practice questions in writing.",
-   "Tick the checklist at the end of the module. Next day, revise for 10 minutes before starting a new module.",
-  ].forEach((s, i) => front.para(s, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
+  (isMathsPdf
+    ? ["Read the short notes and key points slowly, one time.",
+       "Do Easy questions first, then Medium, then Hard. Always on paper.",
+       "Check the solution after each question. Find where your step went wrong.",
+       "Redo wrong questions next day without seeing solution.",
+       "Tick the checklist at the end of the module."]
+    : ["Read the summary slowly, one time.",
+       "Read key points and say each definition aloud in your own words.",
+       "Do the worked example on paper without looking at the steps.",
+       "Answer the 3 practice questions in writing.",
+       "Tick the checklist at the end of the module. Next day, revise for 10 minutes before starting a new module."]
+  ).forEach((s, i) => front.para(s, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 3 }));
   front.heading("Marks rule (read once, remember always)", 3);
   front.table(["Part", "Maximum marks", "Minimum to pass"],
     [["CIE (internal: tests, labs, assignments)", "70", "28"],

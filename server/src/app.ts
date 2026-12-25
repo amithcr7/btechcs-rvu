@@ -10,6 +10,7 @@ import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 import { checkCodingChallenge } from "./code-check";
 import { DSA_EXAMPLES } from "./dsa-examples";
+import { MATHS_PRACTICE } from "./maths-practice";
 import { brevoConfig, newEmailCode, sendVerificationEmail, newTotpSecret, verifyTotp,
   totpOtpauthUrl, totpQrSvg, encryptSecret, decryptSecret } from "./auth-security";
 
@@ -18,6 +19,9 @@ export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[])
 for (const s of SUBJECTS) if (s.id === "data-structures")
   for (const m of s.modules) for (const c of m.concepts)
     if (DSA_EXAMPLES[c.term]) Object.assign(c, DSA_EXAMPLES[c.term]);
+// Maths: 45 practice questions (Easy/Medium/Hard) with solutions, short notes.
+for (const s of SUBJECTS) if (s.id === "linear-algebra")
+  for (const m of s.modules) m.mathsPractice = MATHS_PRACTICE[m.id] || [];
 export const LABS = buildLabs(SUBJECTS);
 const LAB_INDEX = new Map(LABS.map((l:any)=>[l.id,l]));
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();

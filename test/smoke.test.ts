@@ -145,8 +145,8 @@ const pdfPlainText = (pdf: string) =>
     .map((m) => m[0].slice(1, -4).replace(/\\([()\\])/g, "$1")).join(" ").replace(/\s+/g, " ");
 const cleanTitle = (t: string) => t.replace(/^Module \d+:\s*/i, "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
 const LAB_SUBJECT_COUNTS: Record<string, number> = { "data-structures": 9, "dbms": 11, "operating-systems": 11, "digital-circuits": 9 };
-// Expected pages incl. printable KWL chart page after Contents (+1 vs before KWL).
-const NOTES_PAGES: Record<string, number> = { "linear-algebra": 14, "data-structures": 43, "dbms": 35,
+// Expected pages incl. KWL page; LA 17 = short notes + 45 practice questions with solutions.
+const NOTES_PAGES: Record<string, number> = { "linear-algebra": 17, "data-structures": 43, "dbms": 35,
   "operating-systems": 34, "digital-circuits": 31, "entrepreneurial-mindset": 15,
   "engineering-explorations": 14, "exploring-science": 15, "constitution-ethics": 14, "yoga-wellbeing": 14 };
 const notesInfo: string[] = [];
@@ -174,7 +174,11 @@ for (const sub of SUBJECTS) {
     text.includes(`KWL Chart - ${sub.name}`) && text.includes("K - What I Know") &&
     text.includes("W - What I Want to Know") && text.includes("L - What I Learned") &&
     text.includes("Fill K and W before starting") && pages === NOTES_PAGES[sub.id] &&
-    text.includes("Practice questions") && text.includes("Exam tips") &&
+    text.includes("Practice questions") &&
+    (sub.id === "linear-algebra"
+      ? text.includes("Short notes") && text.includes("Easy questions") && text.includes("Medium questions") &&
+        text.includes("Hard questions") && text.includes("Solution:") && !text.includes("Exam tips")
+      : text.includes("Exam tips")) &&
     pdf.includes("/MediaBox [0 0 595 842]") && text.includes("Page 2 of"),
     `pages=${pages} missing=${ownTitles.filter((t: string) => !text.includes(t))} leaked=${otherTitles.filter((t: string) => text.includes(t))}`);
   check(`notes pdf ${sub.id}: lab appendix ${labCount ? labCount + " labs" : "absent"}, formula sheet ${sub.id === "linear-algebra" ? "present" : "absent"}, references own subject`,
@@ -368,6 +372,22 @@ check("client hard quiz wording on quiz/mock/pyq pages",
   clientJs.includes("Hard Quiz — application and calculation questions. Take your time.") &&
   clientJs.includes("Hard exam-level questions"));
 
+// Maths: 45 practice questions Easy/Medium/Hard with solutions, LA only
+{
+  const la = c2.subjects.find((s: any) => s.id === "linear-algebra");
+  const allQ = la.modules.flatMap((m: any) => m.mathsPractice || []);
+  check("maths 45 practice questions, 9/module, 3 per level, solutions present",
+    allQ.length === 45 && la.modules.every((m: any) =>
+      m.mathsPractice.length === 9 &&
+      ["Easy", "Medium", "Hard"].every((lv: string) => m.mathsPractice.filter((q: any) => q.level === lv).length === 3)) &&
+    allQ.every((q: any) => q.q && q.solution && q.solution.includes("Answer:")));
+  check("maths practice only on linear algebra, not other subjects",
+    c2.subjects.filter((s: any) => s.id !== "linear-algebra")
+      .every((s: any) => s.modules.every((m: any) => !m.mathsPractice)));
+  check("client maths short notes + Practice Questions + Show solution",
+    clientJs.includes("Short Notes") && clientJs.includes("Practice Questions — Easy / Medium / Hard") &&
+    clientJs.includes("Show solution") && clientJs.includes("isMaths"));
+}
 // Labs from shared syllabus PDF
 check("labs total 40 required only (DS 9 + DBMS 11 + OS 11 + Digital 9)", Array.isArray(c2.labs) && c2.labs.length===40, `got ${c2.labs?.length}`);
 const labCounts=Object.fromEntries(SUBJECTS.map((s:any)=>[s.id,c2.labs.filter((l:any)=>l.subjectId===s.id).length]));
