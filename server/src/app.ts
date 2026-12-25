@@ -9,10 +9,15 @@ import { buildSubjectNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 import { checkCodingChallenge } from "./code-check";
+import { DSA_EXAMPLES } from "./dsa-examples";
 import { brevoConfig, newEmailCode, sendVerificationEmail, newTotpSecret, verifyTotp,
   totpOtpauthUrl, totpQrSvg, encryptSecret, decryptSecret } from "./auth-security";
 
 export const SUBJECTS: any[] = [...(subjectsA as any[]), ...(subjectsB as any[]), ...(subjectsC as any[]), ...(subjectsD as any[])];
+// DSA: algorithm + example C code + output after every concept (25 concepts).
+for (const s of SUBJECTS) if (s.id === "data-structures")
+  for (const m of s.modules) for (const c of m.concepts)
+    if (DSA_EXAMPLES[c.term]) Object.assign(c, DSA_EXAMPLES[c.term]);
 export const LABS = buildLabs(SUBJECTS);
 const LAB_INDEX = new Map(LABS.map((l:any)=>[l.id,l]));
 const LESSON_INDEX = new Map<string, { subject: any; module: any; index: number }>();
@@ -183,6 +188,8 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     const mock = await db.query("SELECT subject_id, best_score, total, attempts FROM mock_results WHERE user_id = $1", [user.id]).catch(()=>({rows:[]}));
     const daily = await db.query(
       "SELECT correct, total FROM daily_challenges WHERE user_id = $1 AND challenge_date = $2", [user.id, today()]);
+    const kwlRows = await db.query(
+      "SELECT subject_id, know, want, learned FROM kwl_charts WHERE user_id = $1", [user.id]).catch(()=>({rows:[]}));
     const daySet = new Set(days.rows.map((r: any) => String(r.day).slice(0, 10)));
     let streak = 0;
     const cursor = new Date();
@@ -199,6 +206,9 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       labsDone: labRows.rows.map((r:any)=>r.lab_id).filter((id:string)=>LAB_INDEX.has(id)),
       codeDone: codeXp.rows.map((r:any)=>String(r.event_key).slice(5)),
       mockBest: Object.fromEntries(mock.rows.map((r:any)=>[r.subject_id,{best:r.best_score,total:r.total,attempts:r.attempts}])),
+      kwl: Object.fromEntries(kwlRows.rows
+        .filter((r:any)=>SUBJECTS.some((s:any)=>s.id===r.subject_id))
+        .map((r:any)=>[r.subject_id,{know:r.know||"",want:r.want||"",learned:r.learned||""}])),
     };
   }
 
@@ -534,6 +544,24 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
         [user.id, entry.module.id, done ? 1 : 0]);
       if (done) { await awardXp(user.id, `lesson:${entry.module.id}`, 50); await markActivity(user.id); }
       return json({ ok: true, ...(await stateFor(user)) });
+    }
+    if (path === "/api/kwl" && req.method === "POST") {
+      const { subjectId, know, want, learned } = await body();
+      const subject = SUBJECTS.find((s:any)=>s.id===subjectId);
+      if (!subject) return err("Subject not found.", 404);
+      const fields = [know, want, learned].map((v:any)=>String(v ?? ""));
+      if (fields.some((v:string)=>v.length > 2000))
+        return err("Please keep each KWL box under 2000 characters.", 400);
+      await db.query(
+        `INSERT INTO kwl_charts (user_id, subject_id, know, want, learned, updated_at)
+         VALUES ($1,$2,$3,$4,$5,now())
+         ON CONFLICT (user_id, subject_id) DO UPDATE
+           SET know = EXCLUDED.know, want = EXCLUDED.want,
+               learned = EXCLUDED.learned, updated_at = now()`,
+        [user.id, subject.id, fields[0], fields[1], fields[2]]);
+      return json({ ok: true, subjectId: subject.id,
+        kwlEntry: { know: fields[0], want: fields[1], learned: fields[2] },
+        ...(await stateFor(user)) });
     }
     if (path === "/api/quiz" && req.method === "POST") {
       const { subjectId, answers } = await body();

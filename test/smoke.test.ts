@@ -133,6 +133,10 @@ const pdfPlainText = (pdf: string) =>
     .map((m) => m[0].slice(1, -4).replace(/\\([()\\])/g, "$1")).join(" ").replace(/\s+/g, " ");
 const cleanTitle = (t: string) => t.replace(/^Module \d+:\s*/i, "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
 const LAB_SUBJECT_COUNTS: Record<string, number> = { "data-structures": 9, "dbms": 11, "operating-systems": 11, "digital-circuits": 9 };
+// Expected pages incl. printable KWL chart page after Contents (+1 vs before KWL).
+const NOTES_PAGES: Record<string, number> = { "linear-algebra": 14, "data-structures": 43, "dbms": 35,
+  "operating-systems": 34, "digital-circuits": 31, "entrepreneurial-mindset": 15,
+  "engineering-explorations": 14, "exploring-science": 15, "constitution-ethics": 14, "yoga-wellbeing": 14 };
 const notesInfo: string[] = [];
 for (const sub of SUBJECTS) {
   res = await req(`/api/notes/${sub.id}.pdf`);
@@ -155,6 +159,9 @@ for (const sub of SUBJECTS) {
     ownTitles.every((t: string) => text.includes(t)) &&
     otherTitles.every((t: string) => !text.includes(t)) &&
     text.includes("Contents") && text.includes("How to Use These Notes") &&
+    text.includes(`KWL Chart - ${sub.name}`) && text.includes("K - What I Know") &&
+    text.includes("W - What I Want to Know") && text.includes("L - What I Learned") &&
+    text.includes("Fill K and W before starting") && pages === NOTES_PAGES[sub.id] &&
     text.includes("Practice questions") && text.includes("Exam tips") &&
     pdf.includes("/MediaBox [0 0 595 842]") && text.includes("Page 2 of"),
     `pages=${pages} missing=${ownTitles.filter((t: string) => !text.includes(t))} leaked=${otherTitles.filter((t: string) => text.includes(t))}`);
@@ -166,6 +173,31 @@ for (const sub of SUBJECTS) {
     text.includes("Textbook References") && !text.includes("14-Week Study Plan"));
 }
 console.log("notes pdfs:", notesInfo.join(" | "));
+// DSA: algorithm + example code + output after every concept (25)
+{
+  const dsContent = c2.subjects.find((s: any) => s.id === "data-structures");
+  const dsConcepts = dsContent.modules.flatMap((m: any) => m.concepts);
+  check("DSA all 25 concepts have algorithm>=3 + code + output in content API",
+    dsConcepts.length === 25 && dsConcepts.every((c: any) =>
+      Array.isArray(c.algorithm) && c.algorithm.length >= 3 &&
+      c.code && c.code.includes("#include <stdio.h>") && c.output),
+    dsConcepts.filter((c: any) => !c.algorithm).map((c: any) => c.term).join(","));
+  check("non-DSA subjects have no algorithm/code boxes",
+    c2.subjects.filter((s: any) => s.id !== "data-structures")
+      .every((s: any) => s.modules.every((m: any) => m.concepts.every((c: any) => !c.algorithm && !c.code))));
+  check("client lesson renders Algorithm/Example Code/Output only when present",
+    clientJs.includes("c.algorithm ?") && clientJs.includes("<b>Algorithm</b>") &&
+    clientJs.includes("Example Code (C)") && clientJs.includes("<b>Output</b>"));
+  res = await req("/api/notes/data-structures.pdf");
+  const dsPdfText = pdfPlainText(await res.text());
+  check("DS notes PDF: Algorithm + Example Code + Output for all 25 concepts",
+    (dsPdfText.match(/Example Code \(C\)/g) || []).length === 25 &&
+    (dsPdfText.match(/Algorithm:/g) || []).length === 25 &&
+    dsPdfText.includes("Popped: 20") && dsPdfText.includes("Node data = 10") &&
+    dsPdfText.includes("Pop: 30") && dsPdfText.includes("30 found at index 2") &&
+    dsPdfText.includes("Root: 50, Left: 30, Right: 70") &&
+    dsPdfText.includes("KWL Chart - Data Structures"));
+}
 res = await req("/api/notes/nope-subject.pdf");
 check("notes pdf unknown subject 404", res.status === 404 && (await res.json()).ok === false);
 res = await req("/api/notes.pdf");
@@ -218,6 +250,33 @@ check("client notes download handler: data attr, preventDefault, in-flight guard
   } catch { threw = true; }
   check("notes fetch never returns wake-page HTML, gives up after deadline", threw && calls2 >= 2);
 }
+// KWL chart: saved per user per subject, isolated, validated, no XP
+check("client KWL chart on subject page",
+  clientJs.includes("KWL Chart") && clientJs.includes("What I Know") &&
+  clientJs.includes("What I Want to Know") && clientJs.includes("What I Learned") &&
+  clientJs.includes('id="kwlKnow"') && clientJs.includes('id="kwlSave"') &&
+  clientJs.includes("/api/kwl") && clientJs.includes("Saved ✅"));
+res = await req("/api/kwl", { body: { subjectId: "data-structures", know: "x", want: "y", learned: "z" } });
+check("kwl unauthenticated rejected", res.status === 401, `got ${res.status}`);
+const cookieKwlA = cookieOf(await req("/api/auth/login", { body: { email: "one@example.com", password: "newpassword123" } }));
+res = await req("/api/kwl", { body: { subjectId: "data-structures", know: "I know arrays", want: "Learn trees", learned: "" } }, cookieKwlA);
+const kwlSave = await res.json();
+check("kwl save A + in state", res.status === 200 && kwlSave.kwl["data-structures"].know === "I know arrays" &&
+  kwlSave.kwl["data-structures"].want === "Learn trees");
+res = await req("/api/me", {}, cookieB);
+check("kwl isolation: user B does not see user A chart", !(await res.json()).kwl?.["data-structures"]);
+res = await req("/api/kwl", { body: { subjectId: "data-structures", know: "B knows lists", want: "", learned: "B learned stacks" } }, cookieB);
+check("kwl save B own chart", res.status === 200 && (await res.json()).kwl["data-structures"].know === "B knows lists");
+res = await req("/api/me", {}, cookieKwlA);
+const kwlAState = await res.json();
+check("kwl isolation: user A chart unchanged by B", kwlAState.kwl["data-structures"].know === "I know arrays" &&
+  kwlAState.kwl["data-structures"].learned === "");
+res = await req("/api/kwl", { body: { subjectId: "nope-subject", know: "x", want: "", learned: "" } }, cookieKwlA);
+check("kwl unknown subject rejected", res.status === 404, `got ${res.status}`);
+res = await req("/api/kwl", { body: { subjectId: "dbms", know: "x".repeat(2001), want: "", learned: "" } }, cookieKwlA);
+check("kwl length limit 2000 rejected", res.status === 400, `got ${res.status}`);
+res = await req("/api/kwl", { body: { subjectId: "dbms", know: "x".repeat(2000), want: "", learned: "" } }, cookieKwlA);
+check("kwl exactly 2000 chars accepted", res.status === 200, `got ${res.status}`);
 const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
 res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
 const tut = await res.json();

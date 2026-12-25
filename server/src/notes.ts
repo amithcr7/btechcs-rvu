@@ -211,6 +211,8 @@ class Doc {
     let remaining = lines; let first = true;
     while (first || remaining.length) {
       const titleH = first && title ? 18 : 6;
+      // Never start a code/output box in the footer zone: move to next page.
+      if (this.y - BOTTOM < titleH + leading + 12 && this.y < TOP - 20) { this.newPage(); continue; }
       const avail = this.y - BOTTOM;
       const maxLines = Math.max(1, Math.floor((avail - titleH - 12) / leading));
       const chunk = remaining.slice(0, maxLines); remaining = remaining.slice(chunk.length);
@@ -263,6 +265,37 @@ class Doc {
       renderRow(r, false, i % 2 === 1);
     });
     this.gap(10);
+  }
+
+  // Printable blank KWL chart: 3 columns, ruled lines for handwriting.
+  kwlChart(subjectName: string) {
+    this.heading(`KWL Chart - ${subjectName}`, 1);
+    this.para("Fill K and W before starting this subject. Fill L after finishing. Write in your own simple words.", { spaceAfter: 12 });
+    const cols: [string, string][] = [
+      ["K - What I Know", `Before starting: what do you already know about ${subjectName}?`],
+      ["W - What I Want to Know", "What do you want to learn in this subject?"],
+      ["L - What I Learned", "After studying: what did you learn?"],
+    ];
+    const colW = CONTENT_W / 3;
+    const top = this.y + 4;
+    const headerH = 76;
+    const bottom = BOTTOM + 6;
+    cols.forEach(([title, prompt], i) => {
+      const x = MARGIN + i * colW;
+      this.rect(x, top, colW, headerH, NAVY, BORDER);
+      let cy = top - 18;
+      for (const ln of wrapText(title, 11, colW - 16, "F2")) { this.text(ln, x + 8, cy, 11, "F2", WHITE); cy -= 14; }
+      cy -= 2;
+      for (const ln of wrapText(prompt, 9.5, colW - 16)) { this.text(ln, x + 8, cy, 9.5, "F1", WHITE); cy -= 12.5; }
+    });
+    // Ruled handwriting lines + column borders
+    for (let y = top - headerH - 30; y > bottom + 8; y -= 30) this.line(MARGIN, MARGIN + CONTENT_W, y, BORDER, 0.7);
+    for (let i = 0; i <= 3; i++) {
+      const x = MARGIN + i * colW;
+      this.raw(`${BORDER} RG 0.7 w ${x.toFixed(1)} ${bottom} m ${x.toFixed(1)} ${top.toFixed(1)} l S`);
+    }
+    this.line(MARGIN, MARGIN + CONTENT_W, bottom, BORDER, 0.7);
+    this.y = bottom - 10;
   }
 }
 
@@ -370,9 +403,10 @@ export function buildSubjectNotesPdf(subject: any, formulas: [string, string][],
 
 export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any, labs: any[] = [], references: Record<string, any> = {}, singleSubject = false): { pdf: string; pages: number } {
   // ---- Body first (formula sheet, subjects, study plan) so TOC page
-  // numbers are exact. Front matter: cover, how-to-use, contents
-  // (1 contents page for a single subject, 2 for the combined book).
-  const FRONT = singleSubject ? 3 : 4;
+  // numbers are exact. Front matter (4 pages): cover, how-to-use,
+  // contents, then KWL chart page for a single subject (combined book:
+  // 2 contents pages instead of KWL).
+  const FRONT = 4;
   const body = new Doc();
   const toc: TocEntry[] = [];
   const tocPage = () => body.pageIndex + FRONT + 1;
@@ -429,7 +463,17 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
       body.heading("1. Simple summary", 3);
       body.para(m.summary || "");
       body.heading("2. Key points to remember", 3);
-      for (const c of m.concepts || []) body.bullet(c.simple, cleanText(c.term));
+      for (const c of m.concepts || []) {
+        body.bullet(c.simple, cleanText(c.term));
+        // DSA: algorithm + example C code + output after every concept.
+        if (c.algorithm?.length && c.code) {
+          body.para("Algorithm:", { font: "F2", color: NAVY, indent: 22, spaceAfter: 2 });
+          c.algorithm.forEach((step: string, i: number) =>
+            body.para(step, { prefix: `${i + 1}.`, indent: 32, spaceAfter: 2 }));
+          body.codeBlock("Example Code (C)", c.code);
+          body.codeBlock("Output", c.output || "");
+        }
+      }
       if (m.example) {
         body.heading("3. Real-life example", 3);
         body.box("", [m.example], { fill: LIGHT_TEAL });
@@ -589,7 +633,9 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     "These are study notes to help you understand. Always also read your class notes and the official syllabus. If any topic in class is different, follow your teacher.",
   ], { fill: LIGHT_TEAL });
 
-  // Contents (2 pages; entries were recorded with exact page numbers)
+  // Contents (entries were recorded with exact page numbers).
+  // Single-subject PDFs: KWL chart is front page 4, right after Contents.
+  if (singleSubject) toc.unshift({ title: `KWL Chart - ${subjects[0].name}`, page: 4, level: 0 });
   const contentsPages = singleSubject ? 1 : 2;
   const perPage = Math.ceil(toc.length / contentsPages);
   for (let p = 0; p < contentsPages; p++) {
@@ -616,6 +662,11 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
       });
       if (e.level === 0) front.gap(3.5);
     }
+  }
+
+  if (singleSubject) {
+    front.newPage("KWL Chart");
+    front.kwlChart(subjects[0].name);
   }
 
   // ---- Assemble with header/footer on every page except the cover

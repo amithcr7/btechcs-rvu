@@ -254,11 +254,20 @@ function subjectView(id) {
   const s = CONTENT.subjects.find((x) => x.id === id);
   if (!s) return notFound();
   wakeServer();
+  const kwl = (ME.kwl && ME.kwl[s.id]) || { know: "", want: "", learned: "" };
   app.innerHTML = `<p><a href="#/">← Home</a></p>
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
   <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
   <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf" data-notes-download data-filename="btech-hons-rvu-${s.id}-notes.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
   <p class="muted">Separate notes for this subject only: ${s.modules.length} modules${(CONTENT.labs||[]).some(l=>l.subjectId===s.id)?` + ${(CONTENT.labs||[]).filter(l=>l.subjectId===s.id).length} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}.</p></section>
+  <h2>📋 KWL Chart — ${esc(s.name)}</h2>
+  <div class="card"><p class="muted">Fill <b>K</b> and <b>W</b> before starting this subject. Fill <b>L</b> after studying. Saved for your account only.</p>
+  <div class="kwl-grid">
+    <label class="kwl-col"><b>K — What I Know</b><span>Before starting: what do you already know about ${esc(s.name)}?</span><textarea id="kwlKnow" maxlength="2000" rows="6" placeholder="Write here...">${esc(kwl.know)}</textarea></label>
+    <label class="kwl-col"><b>W — What I Want to Know</b><span>What do you want to learn in this subject?</span><textarea id="kwlWant" maxlength="2000" rows="6" placeholder="Write here...">${esc(kwl.want)}</textarea></label>
+    <label class="kwl-col"><b>L — What I Learned</b><span>After studying: what did you learn?</span><textarea id="kwlLearned" maxlength="2000" rows="6" placeholder="Write here...">${esc(kwl.learned)}</textarea></label>
+  </div>
+  <button class="btn good" id="kwlSave">Save KWL Chart</button> <span id="kwlMsg" class="muted"></span></div>
   <h2>Modules (all open)</h2>
   ${s.modules.map((m, i) => {
     const done = !!ME.progress[m.id];
@@ -271,6 +280,19 @@ function subjectView(id) {
   <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`:""}
   <h2>📖 Textbook References</h2>
   <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF. Legal links only — Free PDF / Publisher / Library.</p>${referencesHtml(s)}</div>`;
+  document.getElementById("kwlSave").onclick = async () => {
+    const b = document.getElementById("kwlSave"), msg = document.getElementById("kwlMsg");
+    b.disabled = true; msg.textContent = "Saving...";
+    try {
+      const r = await post("/api/kwl", { subjectId: s.id,
+        know: document.getElementById("kwlKnow").value,
+        want: document.getElementById("kwlWant").value,
+        learned: document.getElementById("kwlLearned").value });
+      ME = { ...ME, ...r }; renderDrawer();
+      msg.textContent = "Saved ✅";
+    } catch (e) { msg.textContent = e.message; }
+    b.disabled = false;
+  };
 }
 
 function lessonView(id) {
@@ -286,7 +308,7 @@ function lessonView(id) {
   <div class="card"><h3>📌 In Simple Words</h3><p>${esc(m.summary)}</p>
   <h3>🌍 Real-Life Example</h3><p>${esc(m.example)}</p></div>
   <h2>Key Concepts</h2>
-  ${m.concepts.map((c) => `<div class="concept"><b>${esc(c.term)}</b><br>${esc(c.simple)}</div>`).join("")}
+  ${m.concepts.map((c) => `<div class="concept"><b>${esc(c.term)}</b><br>${esc(c.simple)}${c.algorithm ? `<div class="dsa-example"><b>Algorithm</b><ol>${c.algorithm.map((step) => `<li>${esc(step)}</li>`).join("")}</ol><b>Example Code (C)</b><pre class="lab-io">${esc(c.code)}</pre><b>Output</b><pre class="lab-io">${esc(c.output)}</pre></div>` : ""}</div>`).join("")}
   <div class="card"><h3>✏️ Worked Example: ${esc(m.worked.title)}</h3>
   <ol>${m.worked.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
   <p><b>Answer:</b> ${esc(m.worked.answer)}</p></div>
