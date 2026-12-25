@@ -542,7 +542,7 @@ function labDetailView(id){
 ${esc(l.sampleOutput||l.terminal.expected)}
 
 Change at least 2 sample-value lines to your own values, then press ▶ Run / Check.
-Simulated compiler: code is pattern-checked step by step, not run on a real server.</pre>
+Simulated compiler: lab code steps are pattern-checked, not run on a real server, so your output values are not verified here. Compare your result with the sample output yourself.</pre>
         <div id="labMsg"></div>
       </div>
     </section>
@@ -568,7 +568,7 @@ Simulated compiler: code is pattern-checked step by step, not run on a real serv
 }
 function codingView(){
   const list=CONTENT.coding||[];
-  app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Simulated terminal. Code is pattern-checked step by step, not run on a real server. +40 XP per challenge, once.</p>
+  app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Code steps AND output are checked. Wrong values will not pass, and comments do not count. +40 XP per challenge, once.</p>
   <div class="grid">${list.map(c=>`<div class="card"><span class="pill">${esc(c.track)}</span><h3>${esc(c.title)} ${(ME.codeDone||[]).includes(c.id)?"✅":""}</h3><p>${esc(c.task)}</p><a class="btn" href="#/coding/${c.id}">Open Terminal</a></div>`).join("")}</div>`;
 }
 function codingOneView(id){
@@ -576,14 +576,15 @@ function codingOneView(id){
   app.innerHTML=`<p><a href="#/coding">← Coding Practice</a></p><h1>💻 ${esc(c.title)}</h1>
   <div class="card"><span class="pill">${esc(c.track)}</span><p><b>Task:</b> ${esc(c.task)}</p>
   <details><summary>💡 Hint (step by step)</summary><p>${esc(c.hint)}</p></details>
-  <p class="muted">Expected output idea: <code>${esc(c.expected)}</code></p>
+  <p class="muted">Expected output: <code>${esc(c.expected)}</code></p>
+  <p class="muted">Code steps AND output are checked. Wrong values will not pass, and comments do not count.</p>
   <div class="terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-lab:~$ practice ${esc(c.id)}</div>
   <textarea id="codeBox" rows="10" spellcheck="false">${esc(c.starter)}</textarea></div>
   <button class="btn good" id="checkCode">▶ Check My Code</button><div id="codeMsg"></div></div>`;
   document.getElementById("checkCode").onclick=async()=>{
     const r=await post("/api/code/check",{challengeId:c.id,code:document.getElementById("codeBox").value});
     ME={...ME,...r};renderDrawer();
-    document.getElementById("codeMsg").innerHTML=`<div class="${r.passed?"success":"error"}">${r.passed?"🎉 Passed!":"Not yet."} ${esc(r.hint)}<ul>${r.checks.map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.label)}</li>`).join("")}</ul>Expected: <code>${esc(r.expected)}</code></div>`;
+    document.getElementById("codeMsg").innerHTML=`<div class="${r.passed?"success":"error"}">${r.passed?"🎉 Passed!":"Not yet."} ${esc(r.hint)}<ul>${r.checks.map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.label)}</li>`).join("")}</ul>Your output: <code>${esc(r.output ?? "no output")}</code><br>Expected output: <code>${esc(r.expected)}</code></div>`;
   };
 }
 function formulaView(){

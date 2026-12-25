@@ -8,6 +8,7 @@ import { buildLabs, LAB_XP, REQUIRED_LAB_SUBJECT_IDS, checkLabTerminal } from ".
 import { buildNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
+import { checkCodingChallenge } from "./code-check";
 import { brevoConfig, newEmailCode, sendVerificationEmail, newTotpSecret, verifyTotp,
   totpOtpauthUrl, totpQrSvg, encryptSecret, decryptSecret } from "./auth-security";
 
@@ -674,11 +675,12 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const { challengeId, code } = await body();
       const ch = CODING.find((c:any)=>c.id===challengeId);
       if (!ch) return err("Challenge not found.",404);
-      const text=String(code||"").toLowerCase();
-      const checks=ch.checks.map(([pattern,label]:any)=>({label,ok:new RegExp(pattern,"i").test(text)}));
-      const passed=checks.every((c:any)=>c.ok);
+      // Steps AND output/values are checked (see code-check.ts). Student
+      // code is never executed; stack/queue output is safely simulated, so
+      // wrong values fail and comments cannot pass a check.
+      const { checks, passed, output } = checkCodingChallenge(ch, String(code || ""));
       if (passed) { await awardXp(user.id,`code:${ch.id}`,40); await markActivity(user.id); }
-      return json({ok:true,passed,checks,expected:ch.expected,hint:passed?"Great! +40 XP (once per challenge).":"Missing steps are marked. Fix and check again. Hint: "+ch.hint,...(await stateFor(user))});
+      return json({ok:true,passed,checks,expected:ch.expected,output,hint:passed?"Great! +40 XP (once per challenge).":"Not yet. Steps and output are both checked — wrong values will not pass, and comments do not count. Fix the ❌ lines and check again. Hint: "+ch.hint,...(await stateFor(user))});
     }
     return err("Not found.", 404);
   };

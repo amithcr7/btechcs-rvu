@@ -155,6 +155,44 @@ const codeRes = await res.json();
 check("sql coding passed + xp", codeRes.passed===true && codeRes.codeDone.includes("sql-select"));
 res = await req("/api/code/check",{body:{challengeId:"ds-stack",code:"hello"}},cookieC);
 check("bad code rejected with checks", (await res.json()).passed===false);
+// Coding checker: output/values are really checked, comments do not count.
+const codeCheck = async (challengeId:string, code:string) =>
+  (await req("/api/code/check",{body:{challengeId,code}},cookieC)).json();
+const xpCodeBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
+// Reported bug: push 1, push 2, pop, print -> prints 2, must FAIL (expected 20).
+let cc = await codeCheck("ds-stack","stack = []\nstack.append(1)\nstack.append(2)\nitem = stack.pop()\nprint(item)");
+check("ds-stack wrong values fail with actual output 2, no XP/codeDone",
+  cc.passed===false && cc.output==="2" && cc.expected==="20" &&
+  cc.checks.some((x:any)=>!x.ok && x.label.includes("output is 20") && x.label.includes("prints 2")) &&
+  !cc.codeDone.includes("ds-stack") && cc.xp===xpCodeBefore, JSON.stringify(cc.checks));
+cc = await codeCheck("ds-stack","stack = []\n# push 10, push 20\n# pop and print\nprint(20)");
+check("ds-stack print(20) cheat + comment keywords fail", cc.passed===false && !cc.codeDone.includes("ds-stack"), JSON.stringify(cc.checks));
+cc = await codeCheck("ds-stack","# stack.append(10)\n# stack.append(20)\n# print(stack.pop())");
+check("ds-stack comment-only code fails", cc.passed===false && cc.output==="no output", JSON.stringify(cc.checks));
+cc = await codeCheck("ds-stack","stack = []\nstack.append(10)\nstack.append(20)\nitem = stack.pop()\nprint(item)");
+check("ds-stack correct push 10/20 pop print passes output 20 +40 XP",
+  cc.passed===true && cc.output==="20" && cc.codeDone.includes("ds-stack") && cc.xp===xpCodeBefore+40, JSON.stringify(cc.checks));
+cc = await codeCheck("ds-stack","x = 10\nstack = []\nstack.push(x)\nstack.push(20)\nprint(stack.pop())");
+check("ds-stack variable value + direct print(pop) passes, XP once", cc.passed===true && cc.output==="20" && cc.xp===xpCodeBefore+40);
+cc = await codeCheck("ds-queue","queue = []\nqueue.append(7)\nqueue.append(5)\nitem = queue.pop(0)\nprint(item)");
+check("ds-queue wrong order fails with actual output 7", cc.passed===false && cc.output==="7" && !cc.codeDone.includes("ds-queue"), JSON.stringify(cc.checks));
+cc = await codeCheck("ds-queue","queue = []\nqueue.enqueue(5)\nqueue.enqueue(7)\nitem = queue.dequeue()\nprint(item)");
+check("ds-queue correct enqueue 5/7 dequeue print passes output 5", cc.passed===true && cc.output==="5" && cc.codeDone.includes("ds-queue"), JSON.stringify(cc.checks));
+cc = await codeCheck("sql-insert","INSERT INTO students VALUES (2, 'Ravi', 50);");
+check("sql-insert wrong values fail", cc.passed===false && !cc.codeDone.includes("sql-insert"), JSON.stringify(cc.checks));
+cc = await codeCheck("sql-insert","INSERT INTO students VALUES (1, 'Asha', 90);");
+check("sql-insert exact values pass", cc.passed===true && cc.codeDone.includes("sql-insert"));
+cc = await codeCheck("sql-update","UPDATE students SET marks = 50 WHERE id = 2;");
+check("sql-update wrong values fail", cc.passed===false && !cc.codeDone.includes("sql-update"), JSON.stringify(cc.checks));
+cc = await codeCheck("sql-select","SELECT name, marks FROM students WHERE marks > 80;");
+check("sql-select correct still passes with output", cc.passed===true && cc.output==="Only students with marks above 80");
+cc = await codeCheck("ds-linked","class Node:\n    def __init__(self):\n        self.data = 5\n        self.next = None\nnode = Node()");
+check("ds-linked data=5 fails", cc.passed===false && !cc.codeDone.includes("ds-linked"), JSON.stringify(cc.checks));
+cc = await codeCheck("ds-linked","class Node:\n    def __init__(self, data):\n        self.data = data\n        self.next = None\nnode = Node(10)");
+check("ds-linked Node(10) next=None passes", cc.passed===true && cc.codeDone.includes("ds-linked"), JSON.stringify(cc.checks));
+check("client coding UI shows steps+output checked, your/expected output",
+  clientJs.includes("Code steps AND output are checked") && clientJs.includes("Expected output:") &&
+  !clientJs.includes("Expected output idea") && clientJs.includes("Your output:") && clientJs.includes("r.output"));
 
 
 check("pyq links real archive urls", Array.isArray(c2.pyqLinks) && c2.pyqLinks.length>=10 && c2.pyqLinks.every((p:any)=>p.url.startsWith("https://mnemos-zero.kiseki-kiroku.workers.dev/paper/")));
