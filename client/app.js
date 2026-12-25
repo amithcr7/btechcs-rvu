@@ -19,6 +19,83 @@ document.addEventListener("click",(e)=>{
   wrap.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" title="${esc(btn.dataset.title||"Video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 });
 
+// Notes PDF download: fetch first, save once. Direct navigation to the PDF
+// URL while the free server sleeps makes the browser retry the download in
+// a loop (Render wake page), so never navigate there automatically.
+// notes-download-start
+async function fetchNotesPdf(url, onStatus, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const now = deps.now || Date.now;
+  const deadline = now() + 90000;
+  while (true) {
+    try {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+      let res;
+      try {
+        res = await fetchFn(url, { headers: { accept: "application/pdf" }, cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      } finally { if (timer) clearTimeout(timer); }
+      const ct = (res.headers && res.headers.get ? res.headers.get("content-type") : "") || "";
+      if (res.ok && ct.toLowerCase().includes("application/pdf")) {
+        const blob = await res.blob();
+        const head = await blob.slice(0, 4).text();
+        if (head === "%PDF") return blob;
+      }
+      // 502/503/HTML wake page or non-PDF: do not save, wait and retry.
+    } catch (e) { /* network error / timeout while waking: retry below */ }
+    if (now() >= deadline) throw new Error("notes-download-timeout");
+    if (onStatus) onStatus("Server waking up... please wait, do not tap again");
+    await sleep(3000);
+  }
+}
+// notes-download-end
+let notesDownloadInFlight = false;
+let lastWakePing = 0;
+function wakeServer() {
+  const t = Date.now();
+  if (t - lastWakePing < 60000) return;
+  lastWakePing = t;
+  fetch("/healthz", { cache: "no-store" }).catch(() => {});
+}
+document.addEventListener("click", async (e) => {
+  const link = e.target.closest("a[data-notes-download]");
+  if (!link) return;
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (e.button && e.button !== 0)) return; // keep right-click / new-tab fallback
+  e.preventDefault();
+  if (notesDownloadInFlight) return; // one tap = at most one download
+  notesDownloadInFlight = true;
+  const originalText = link.textContent;
+  let msg = link.parentElement ? link.parentElement.querySelector(".notes-download-msg") : null;
+  if (!msg) {
+    msg = document.createElement("div");
+    msg.className = "notes-download-msg";
+    link.insertAdjacentElement("afterend", msg);
+  }
+  msg.textContent = "";
+  link.setAttribute("aria-disabled", "true");
+  link.textContent = "Preparing PDF... please wait";
+  try {
+    const blob = await fetchNotesPdf(link.href, (status) => { link.textContent = status; });
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = link.dataset.filename || "btech-hons-rvu-notes.pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+    link.textContent = "✅ Downloaded";
+    await new Promise((r) => setTimeout(r, 2500));
+  } catch (err) {
+    msg.textContent = "Server did not wake up. Please wait 1 minute and tap download again.";
+  } finally {
+    link.textContent = originalText;
+    link.removeAttribute("aria-disabled");
+    notesDownloadInFlight = false;
+  }
+});
+
 
 const drawer = document.getElementById("drawer"), scrim = document.getElementById("scrim");
 function openDrawer(v) { drawer.classList.toggle("open", v); scrim.hidden = !v; }
@@ -176,10 +253,11 @@ function homeView() {
 function subjectView(id) {
   const s = CONTENT.subjects.find((x) => x.id === id);
   if (!s) return notFound();
+  wakeServer();
   app.innerHTML = `<p><a href="#/">← Home</a></p>
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
   <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
-  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
+  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf" data-notes-download data-filename="btech-hons-rvu-${s.id}-notes.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
   <p class="muted">Separate notes for this subject only: ${s.modules.length} modules${(CONTENT.labs||[]).some(l=>l.subjectId===s.id)?` + ${(CONTENT.labs||[]).filter(l=>l.subjectId===s.id).length} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}.</p></section>
   <h2>Modules (all open)</h2>
   ${s.modules.map((m, i) => {
@@ -592,6 +670,7 @@ function codingOneView(id){
   };
 }
 function formulaView(){
+  wakeServer();
   const labs=CONTENT.labs||[];
   app.innerHTML=`<h1>🧮 Linear Algebra Formula Sheet</h1>
   <div class="card">${(CONTENT.formulas||[]).map(([n,f])=>`<div class="concept"><b>${esc(n)}</b><br><code>${esc(f)}</code></div>`).join("")}</div>
@@ -601,7 +680,7 @@ function formulaView(){
     <span class="pill">${esc(s.code)}</span>${lc?` <span class="pill">${lc} labs</span>`:""}
     <h3>${s.icon} ${esc(s.name)}</h3>
     <p class="muted">${s.modules.length} modules${lc?` + ${lc} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}</p>
-    <a class="btn good" href="/api/notes/${s.id}.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
+    <a class="btn good" href="/api/notes/${s.id}.pdf" data-notes-download data-filename="btech-hons-rvu-${s.id}-notes.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
   </div>`;}).join("")}</div>`;
 }
 // AI Tutor floating

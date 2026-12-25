@@ -277,7 +277,16 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const subject = SUBJECTS.find((s:any)=>s.id===notesMatch[1]);
       if (!subject) return err("Subject not found. Notes are separate for each subject: /api/notes/<subjectId>.pdf", 404);
       const { pdf } = buildSubjectNotesPdf(subject, FORMULAS as [string, string][], LABS, REFERENCES);
-      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":`attachment; filename=btech-hons-rvu-${subject.id}-notes.pdf`}});
+      const bytes = new TextEncoder().encode(pdf);
+      // Exact length + no-store: browsers must not guess/retry the download
+      // or serve a stale PDF after content updates. Range not supported.
+      return new Response(bytes,{headers:{
+        "content-type":"application/pdf",
+        "content-disposition":`attachment; filename="btech-hons-rvu-${subject.id}-notes.pdf"`,
+        "content-length":String(bytes.byteLength),
+        "cache-control":"no-store",
+        "accept-ranges":"none",
+      }});
     }
 
 

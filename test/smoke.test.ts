@@ -147,7 +147,10 @@ for (const sub of SUBJECTS) {
   check(`notes pdf ${sub.id}: PDF, filename, own subject+modules only`,
     res.status === 200 && pdf.startsWith("%PDF") &&
     (res.headers.get("content-type") || "").includes("application/pdf") &&
-    (res.headers.get("content-disposition") || "").includes(`btech-hons-rvu-${sub.id}-notes.pdf`) &&
+    res.headers.get("content-disposition") === `attachment; filename="btech-hons-rvu-${sub.id}-notes.pdf"` &&
+    Number(res.headers.get("content-length")) === new TextEncoder().encode(pdf).byteLength &&
+    (res.headers.get("cache-control") || "").includes("no-store") &&
+    res.headers.get("accept-ranges") === "none" &&
     text.includes(sub.name) && text.includes(sub.code) &&
     ownTitles.every((t: string) => text.includes(t)) &&
     otherTitles.every((t: string) => !text.includes(t)) &&
@@ -174,6 +177,47 @@ check("client per-subject notes links, no all-subjects link",
   clientJs.includes("/api/notes/${s.id}.pdf") && clientJs.includes("separate for each subject") &&
   clientJs.includes("Download ${esc(s.name)} Notes PDF") &&
   !clientJs.includes('"/api/notes.pdf"') && !clientJs.includes("all 10 subjects"));
+// Notes download loop fix: one tap = at most one download, even on cold start.
+check("client notes download handler: data attr, preventDefault, in-flight guard, pdf check, retry, no auto-navigation",
+  (clientJs.match(/data-notes-download/g) || []).length >= 3 &&
+  clientJs.includes('data-filename="btech-hons-rvu-${s.id}-notes.pdf"') &&
+  clientJs.includes("a[data-notes-download]") && clientJs.includes("e.preventDefault()") &&
+  clientJs.includes("notesDownloadInFlight") && clientJs.includes("if (notesDownloadInFlight) return") &&
+  clientJs.includes("Preparing PDF... please wait") &&
+  clientJs.includes("Server waking up... please wait, do not tap again") &&
+  clientJs.includes('ct.toLowerCase().includes("application/pdf")') &&
+  clientJs.includes('head === "%PDF"') && clientJs.includes("90000") && clientJs.includes("await sleep(3000)") &&
+  clientJs.includes("Server did not wake up. Please wait 1 minute and tap download again.") &&
+  clientJs.includes("URL.createObjectURL(blob)") && clientJs.includes("URL.revokeObjectURL(objectUrl)") &&
+  clientJs.includes('fetch("/healthz"') &&
+  !/location\s*=\s*link\.href|location\.href\s*=|window\.open\(link/.test(clientJs));
+{
+  // Logic test: 502 wake page first, then real PDF -> retries, returns one blob.
+  const start = clientJs.indexOf("// notes-download-start");
+  const end = clientJs.indexOf("// notes-download-end");
+  const fnSrc = clientJs.slice(start, end);
+  const fetchNotesPdf = new Function(`${fnSrc}; return fetchNotesPdf;`)();
+  let calls = 0; const statuses: string[] = [];
+  const stubFetch = async () => {
+    calls++;
+    if (calls === 1) return new Response("<html>waking up</html>", { status: 502, headers: { "content-type": "text/html" } });
+    return new Response("%PDF-1.4 fake", { status: 200, headers: { "content-type": "application/pdf" } });
+  };
+  const blob = await fetchNotesPdf("/api/notes/data-structures.pdf", (s: string) => statuses.push(s),
+    { fetch: stubFetch, sleep: async () => {} });
+  check("notes fetch retries 502 wake page then returns single PDF blob",
+    calls === 2 && blob.type.includes("application/pdf") && (await blob.text()).startsWith("%PDF") &&
+    statuses.some((s) => s.includes("Server waking up")));
+  let calls2 = 0;
+  const htmlOnlyFetch = async () => { calls2++; return new Response("<html>wake</html>", { status: 503, headers: { "content-type": "text/html" } }); };
+  let t = 0;
+  let threw = false;
+  try {
+    await fetchNotesPdf("/api/notes/dbms.pdf", null,
+      { fetch: htmlOnlyFetch, sleep: async () => {}, now: () => (t += 30000) });
+  } catch { threw = true; }
+  check("notes fetch never returns wake-page HTML, gives up after deadline", threw && calls2 >= 2);
+}
 const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
 res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
 const tut = await res.json();

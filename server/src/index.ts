@@ -32,9 +32,12 @@ Bun.serve({
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") return handleApi(req);
     const file = STATIC[url.pathname];
-    if (file) return new Response(Bun.file(join(clientDir, file)));
+    // no-cache: phones must revalidate app.js/styles after a deploy instead
+    // of running stale JS (which caused the notes download loop to persist).
+    const staticHeaders = { "cache-control": "no-cache" };
+    if (file) return new Response(Bun.file(join(clientDir, file)), { headers: staticHeaders });
     // SPA fallback
-    return new Response(Bun.file(join(clientDir, "index.html")));
+    return new Response(Bun.file(join(clientDir, "index.html")), { headers: staticHeaders });
   },
 });
 console.log(`BTech Hons RVU listening on 0.0.0.0:${port}`);
