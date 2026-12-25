@@ -88,7 +88,7 @@ const has = (text: string, re: RegExp) => re.test(text);
 // ---------------------------------------------------------------------------
 interface SimValue { value: number; fromPop: boolean }
 
-function simulateContainer(code: string, kind: "stack" | "queue") {
+export function simulateContainer(code: string, kind: "stack" | "queue") {
   const containers = new Map<string, number[]>();
   const vars = new Map<string, SimValue>();
   const pushes: number[] = [];

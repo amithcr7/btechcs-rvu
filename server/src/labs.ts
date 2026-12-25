@@ -3,6 +3,7 @@
 // Titles live in content-parts/*.json (labs arrays); detail is generated here in simple English.
 export const REQUIRED_LAB_SUBJECT_IDS = new Set(["data-structures", "dbms", "operating-systems", "digital-circuits"]);
 export const LAB_XP = 30;
+export { checkLabTerminal } from "./lab-check";
 import { LAB_PROGRAMS_A } from "./lab-programs-a";
 import { LAB_PROGRAMS_B } from "./lab-programs-b";
 import { LAB_PROGRAMS_C } from "./lab-programs-c";
@@ -140,15 +141,16 @@ export function buildLabs(subjects: any[]) {
         sampleOutput: prog.sampleOutput || g.expected,
         explanation: prog.explanation || [],
         terminal: { ...term,
-          task: term.task + " Full program is loaded in the compiler (right panel). Read it, change at least 2 sample-value lines to your own values, then Run / Check.",
+          task: term.task + " Full program is loaded in the compiler (right panel). Read it, then change or add at least 2 real code lines with your own test values/logic (comments, renaming and whitespace do not count), keep the task values correct, then Run / Check. Or delete it and write your own code. Steps AND output/values are checked; code is not run on a real server.",
           starter: prog.program || term.starter,
-          expected: prog.sampleOutput || term.expected },
+          expected: term.expected },
       };
     })
   );
 }
 
-// ---- In-lab simulated terminal: pattern-checked practice (code is NOT executed) ----
+// ---- In-lab terminal: steps AND output/values checked (code is NOT executed;
+// see lab-check.ts). Terminal task/hint/expected below define each lab. ----
 export type LabCheck = [string, string];
 export interface LabTerminal { task: string; hint: string; starter: string; expected: string; checks: LabCheck[] }
 const T = (task: string, hint: string, starter: string, expected: string, checks: LabCheck[]): LabTerminal =>
@@ -372,27 +374,59 @@ function genericTerminal(subjectId: string, title: string): LabTerminal {
   }
 }
 
+const DIGITAL_TERMINALS: LabTerminal[] = [
+  T("Half/full adder & subtractor: Sum = A xor B, Carry = A.B, full Sum = A xor B xor Cin, Cout = majority, Diff = A xor B, Borrow = (not A).B. Verilog assign equations or correct truth rows.",
+    "1,1,1 full adder gives sum 1, carry 1. Half subtractor 0,1 gives diff 1, borrow 1.",
+    "// assign sum = a ^ b; assign carry = a & b; ...",
+    "Sum = A xor B, Carry = A.B; full adder/subtractor truth table correct (1,1,1 -> sum 1, carry 1)",
+    [["sum\\s*=\\s*a\\s*\\^\\s*b", "sum equation"], ["carry\\s*=\\s*a\\s*&\\s*b", "carry equation"]]),
+  T("MUX/DEMUX: MUX select 00->D0, 01->D1, 10->D2, 11->D3. DEMUX routes Din to Y0/Y1/Y2/Y3 by same select lines.",
+    "With D = 1010 (D3=1,D2=0,D1=1,D0=0), MUX output for 00,01,10,11 is 0,1,0,1.",
+    "// assign y = (s == 2'b00) ? d[0] : ...",
+    "MUX: 00->D0, 01->D1, 10->D2, 11->D3; DEMUX routes Din to Y0/Y1/Y2/Y3",
+    [["mux", "MUX"], ["demux", "DEMUX"]]),
+  T("Encoder/decoder: encoder D0=000, D1=001, D5=101, D7=111 (one-hot input to code). Decoder Y = 1 << code (code to one-hot).",
+    "Decoder shifts 1 to the code position: code 101 gives Y = 00100000.",
+    "// case (d) 8'b00000001: code = 3'd0; ...  y = 8'b00000001 << code;",
+    "Encoder: D0=000, D1=001, D5=101, D7=111; decoder Y = 1 << code",
+    [["encoder", "encoder"], ["decoder", "decoder"]]),
+  T("SR, JK, D flip-flops: SR set/reset with S=R=1 invalid. JK 00 hold, 01 reset, 10 set, 11 toggle. D: Q follows D at clock edge.",
+    "JK toggle means Q <= ~Q. SR 11 is invalid for NOR latch.",
+    "// case ({j,k}) 2'b00: q <= q; 2'b11: q <= ~q; ...",
+    "SR set/reset, 11 invalid; JK 00 hold, 01 reset, 10 set, 11 toggle; D: Q follows D",
+    [["jk", "JK flip-flop"], ["toggle|~q", "toggle"]]),
+  T("Bi-directional shift register: load 1010, shift right with sin, shift left with sin, hold. Right: Q <= {sin, Q[3:1]}. Left: Q <= {Q[2:0], sin}.",
+    "Load 1010 -> right sin=1 gives 1101 -> right sin=0 gives 0110 -> left sin=1 gives 1101.",
+    "// 2'b01: q <= {sin, q[3:1]};  2'b10: q <= {q[2:0], sin};",
+    "Load 1010 -> shift right 1 = 1101 -> shift right 0 = 0110 -> shift left 1 = 1101 -> hold",
+    [["shift", "shift register"]]),
+  T("4-bit synchronous and asynchronous counters: sync Q <= Q + 1 on clock. Async ripple: each T flip-flop clocked by previous Q, Q <= ~Q. Count 0..15 then wrap to 0.",
+    "Both count same sequence; timing inside is different.",
+    "// sync: q <= q + 1;  async: t_ff f1(q[0], reset, q[1]);",
+    "Both counters count 0,1,2,...,15,0,1 (4-bit wrap)",
+    [["counter", "counter"]]),
+  T("8051 assembly data transfer & arithmetic/logic: MOV A,#25H store 30H; ADD #10H store 31H; SUBB, MUL, DIV, ANL, ORL, XRL, CPL; store results 30H-37H.",
+    "25H + 10H = 35H. Final RAM: 30H=25H 31H=35H 32H=30H 33H=C0H 34H=0AH 35H=03H 36H=F3H 37H=F3H.",
+    "        MOV A, #25H\n        MOV 30H, A\n        ; add, subtract, multiply, divide, logic...",
+    "RAM: 30H=25H, 31H=35H, 32H=30H, 33H=C0H, 34H=0AH, 35H=03H, 36H=F3H, 37H=F3H",
+    [["mov", "MOV"], ["add", "ADD"]]),
+  T("8051 timers & serial with/without interrupts: timer reload TH0=3CH, TL0=B0H, poll TF0 and also ISR interrupt 1 with ET0=EA=1. Serial 9600 baud: SCON=50H, TH1=FDH, SBUF send, wait TI.",
+    "11.0592 MHz crystal gives exact 9600 baud with TH1 = FDH.",
+    "// TMOD, TH0=0x3C, TL0=0xB0, TR0=1; SCON=0x50, TH1=0xFD, SBUF=c;",
+    "Serial sends at 9600 baud (TH1=FDH, SCON=50H); timer reload 3CB0H toggles LED, polling and interrupt",
+    [["tmod", "timer mode"], ["scon", "serial control"]]),
+  T("7-segment + matrix keyboard: segment codes for 0-9 are 3F 06 5B 4F 66 6D 7D 07 7F 6F. Scan keypad one row LOW at a time, read columns, display P0 = seg[digit].",
+    "Press 5, then 9, then 0: display shows 5, 9, 0. Non-digit keys are ignored.",
+    "// unsigned char code seg[10] = {0x3F,0x06,...};  P2 = ~(1 << row);  P0 = seg[digit];",
+    "7-segment shows pressed digit (5, then 9, then 0); keypad row/column scan correct",
+    [["seg", "segment codes"], ["keypad|keymap", "keypad scan"]]),
+];
+
 export function labTerminal(subjectId: string, title: string, index: number): LabTerminal {
   if (subjectId === "data-structures") return DS_TERMINALS[index] || genericTerminal(subjectId, title);
   if (subjectId === "dbms") return DBMS_TERMINALS[index] || genericTerminal(subjectId, title);
   if (subjectId === "operating-systems") return OS_TERMINALS[index] || genericTerminal(subjectId, title);
+  if (subjectId === "digital-circuits") return DIGITAL_TERMINALS[index] || genericTerminal(subjectId, title);
   return genericTerminal(subjectId, title);
 }
 
-export function checkLabTerminal(lab: any, code: string) {
-  // Ignore unchanged starter lines so comment keywords alone cannot pass;
-  // the student must add or fill in their own lines.
-  const starterLines = new Set(String(lab.terminal.starter || "").split("\n").map((l: string) => l.trim().toLowerCase()).filter((l: string) => /^(#|\/\/|--|\/\*)/.test(l)));
-  const codeLines = String(code || "").split("\n");
-  const starterAll = new Set(String(lab.terminal.starter || "").split("\n").map((l: string) => l.trim().toLowerCase()));
-  const changed = codeLines.filter((l) => l.trim() && !starterAll.has(l.trim().toLowerCase())).length;
-  const fullProgramLoaded = String(lab.terminal.starter || "").split("\n").length >= 15;
-  const text = codeLines
-    .filter((l) => !starterLines.has(l.trim().toLowerCase()))
-    .join("\n").toLowerCase();
-  const checks = (lab.terminal.checks as LabCheck[]).map(([pattern, label]) => ({
-    label, ok: new RegExp(pattern, "i").test(text),
-  }));
-  if (fullProgramLoaded && codeLines.length >= 15) checks.push({ label: "changed at least 2 lines to your own sample values (do not submit unchanged program)", ok: changed >= 2 });
-  return { checks, passed: checks.every((c) => c.ok) };
-}

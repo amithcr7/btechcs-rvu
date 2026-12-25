@@ -170,7 +170,7 @@ function homeView() {
   <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
   <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).filter(id=>(CONTENT.labs||[]).some(l=>l.id===id)).length}/${(CONTENT.labs||[]).length} labs done. Required lab subjects only: DS, DBMS, OS, Digital. Aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
-  <div class="card"><h3>🧮 Formula Sheet</h3><p>Linear Algebra formulas + notes PDF download.</p><a class="btn" href="#/formula">Open</a></div></div>`;
+  <div class="card"><h3>🧮 Formula Sheet + Subject Notes</h3><p>Linear Algebra formulas + separate notes PDF for each subject.</p><a class="btn" href="#/formula">Open</a></div></div>`;
 }
 
 function subjectView(id) {
@@ -179,7 +179,8 @@ function subjectView(id) {
   app.innerHTML = `<p><a href="#/">← Home</a></p>
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
   <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
-  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a></section>
+  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
+  <p class="muted">Separate notes for this subject only: ${s.modules.length} modules${(CONTENT.labs||[]).some(l=>l.subjectId===s.id)?` + ${(CONTENT.labs||[]).filter(l=>l.subjectId===s.id).length} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}.</p></section>
   <h2>Modules (all open)</h2>
   ${s.modules.map((m, i) => {
     const done = !!ME.progress[m.id];
@@ -494,7 +495,7 @@ function labsView(subjectId){
   const done=new Set((ME.labsDone||[]).filter(id=>labs.some(l=>l.id===id)));
   const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
   app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
-  <p class="muted">Required lab subjects only: Data Structures, DBMS, Operating Systems, Digital Circuits. Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change sample values, Run / Check, pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
+  <p class="muted">Required lab subjects only: Data Structures, DBMS, Operating Systems, Digital Circuits. Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change or add at least 2 real code lines with your test values/logic (comments do not count), keep task values correct, Run / Check. Steps AND output/values are checked. Pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
   <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Lab Subjects (${labs.length})</a>
   ${labSubjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
   ${labSubjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
@@ -525,7 +526,8 @@ function labDetailView(id){
       <h3>📖 Explanation (line groups, simple English)</h3><ul>${(l.explanation||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
       <details><summary>💡 Hint</summary><p>${esc(l.terminal.hint)}</p></details>
       <h3>🎤 Viva Q&A</h3>${l.viva.map(v=>`<details><summary>${esc(v.q)}</summary><p>${esc(v.a)}</p></details>`).join("")}
-      <p><button class="btn ${done?"secondary":"good"}" id="labComplete">${done?"✅ Completed (tap to undo)":"Mark Complete (+30 XP)"}</button></p>
+      <p><button class="btn ${done?"secondary":"good"}" id="labComplete">${done?"✅ Completed (tap to undo)":"I did this lab offline — Mark Complete (+30 XP)"}</button></p>
+      <p class="muted">Offline mark is for lab work done in college/your own compiler. Checker pass on the right is verified here.</p>
     </section>
     <section class="lab-right">
       <div class="terminal lab-terminal">
@@ -538,11 +540,13 @@ function labDetailView(id){
         <textarea rows="30" spellcheck="false" id="labCode" aria-label="Lab compiler editor">${esc(l.terminal.starter)}</textarea>
       </div>
       <div class="lab-console"><h3>🖥️ Output Console</h3>
-        <pre class="lab-io" id="labOutput">Expected output:
-${esc(l.sampleOutput||l.terminal.expected)}
+        <pre class="lab-io" id="labOutput">Sample output (given values):
+${esc(l.sampleOutput||l.expected)}
 
-Change at least 2 sample-value lines to your own values, then press ▶ Run / Check.
-Simulated compiler: lab code steps are pattern-checked, not run on a real server, so your output values are not verified here. Compare your result with the sample output yourself.</pre>
+Expected output: ${esc(l.terminal.expected)}
+
+Change or add at least 2 real code lines with your test values/logic, then press ▶ Run / Check. Comments, renaming and whitespace do not count. Keep the task values correct.
+Steps AND output/values are checked. Code is not run on a real server.</pre>
         <div id="labMsg"></div>
       </div>
     </section>
@@ -555,7 +559,7 @@ Simulated compiler: lab code steps are pattern-checked, not run on a real server
     try{
       const r=await post("/api/labs/check",{labId:l.id,code:box.value});
       ME={...ME,...r};renderDrawer();
-      out.textContent=(r.passed?"✅ PASS — Lab complete +30 XP (once)\n\n":"❌ Not yet — fix ❌ steps below\n\n")+r.checks.map(x=>(x.ok?"✅ ":"❌ ")+x.label).join("\n")+"\n\nExpected output:\n"+r.expected;
+      out.textContent=(r.passed?"✅ PASS — Lab complete +30 XP (once)\n\n":"❌ Not yet — fix ❌ steps below\n\n")+r.checks.map(x=>(x.ok?"✅ ":"❌ ")+x.label).join("\n")+"\n\nYour output: "+(r.output??"no output")+"\nExpected output: "+r.expected+"\n\nSample output (given values):\n"+(l.sampleOutput||l.expected);
       msg.innerHTML=`<div class="${r.passed?"success":"error"}">${esc(r.hint)}</div>`;
       if(r.passed){const mb=document.getElementById("labComplete");mb.textContent="✅ Completed (tap to undo)";}
     }catch(e){out.textContent="Error: "+e.message;}
@@ -588,11 +592,17 @@ function codingOneView(id){
   };
 }
 function formulaView(){
+  const labs=CONTENT.labs||[];
   app.innerHTML=`<h1>🧮 Linear Algebra Formula Sheet</h1>
-  <p><a class="btn good" href="/api/notes.pdf">⬇ Download Notes PDF (all 10 subjects)</a></p>
   <div class="card">${(CONTENT.formulas||[]).map(([n,f])=>`<div class="concept"><b>${esc(n)}</b><br><code>${esc(f)}</code></div>`).join("")}</div>
-  <h2>Notes Download</h2><div class="card"><p>Standard A4 notes PDF: cover page, contents with page numbers, formula sheet, then all 10 subjects (${totalLessons()} modules). Every module has the same order: simple summary, key points, real-life example, worked example, formula/code box, exam tips, and 3 practice questions with answers. 14-week study plan at the end.</p>
-  <a class="btn" href="/api/notes.pdf">⬇ Download PDF Notes</a></div>`;
+  <h2>📚 Subject Notes PDF — separate for each subject</h2>
+  <p class="muted">Standard A4 notes in simple English: cover page, contents with page numbers, 5 modules in fixed order (summary, key points, example, worked answer, exam tips, practice). Lab programs only in that subject's PDF if it is a lab subject. Formula sheet only in Linear Algebra notes. Download only the subject you need.</p>
+  <div class="grid">${CONTENT.subjects.map(s=>{const lc=labs.filter(l=>l.subjectId===s.id).length;return `<div class="card">
+    <span class="pill">${esc(s.code)}</span>${lc?` <span class="pill">${lc} labs</span>`:""}
+    <h3>${s.icon} ${esc(s.name)}</h3>
+    <p class="muted">${s.modules.length} modules${lc?` + ${lc} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}</p>
+    <a class="btn good" href="/api/notes/${s.id}.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
+  </div>`;}).join("")}</div>`;
 }
 // AI Tutor floating
 let tutorOpen=false;

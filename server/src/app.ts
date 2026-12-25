@@ -5,7 +5,7 @@ import subjectsC from "../../content-parts/subjects-c.json";
 import subjectsD from "../../content-parts/subjects-d.json";
 import extra from "../../shared/extra.json";
 import { buildLabs, LAB_XP, REQUIRED_LAB_SUBJECT_IDS, checkLabTerminal } from "./labs";
-import { buildNotesPdf } from "./notes";
+import { buildSubjectNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 import { checkCodingChallenge } from "./code-check";
@@ -268,8 +268,16 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     if (path === "/api/content" && req.method === "GET") return json({ ok: true, ...publicContent() });
 
     if (path === "/api/notes.pdf" && req.method === "GET") {
-      const { pdf } = buildNotesPdf(SUBJECTS, FORMULAS as [string, string][], (extra as any).studyPlan, LABS, REFERENCES);
-      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=btech-hons-rvu-semester2-notes.pdf"}});
+      // Separate notes per subject now; the combined all-subjects PDF is gone.
+      return json({ ok: false, error: "Notes are now separate for each subject. Download from /api/notes/<subjectId>.pdf (example: /api/notes/data-structures.pdf).",
+        subjects: SUBJECTS.map((s:any)=>({ id: s.id, name: s.name, url: `/api/notes/${s.id}.pdf` })) }, 404);
+    }
+    const notesMatch = path.match(/^\/api\/notes\/([a-z0-9-]+)\.pdf$/);
+    if (notesMatch && req.method === "GET") {
+      const subject = SUBJECTS.find((s:any)=>s.id===notesMatch[1]);
+      if (!subject) return err("Subject not found. Notes are separate for each subject: /api/notes/<subjectId>.pdf", 404);
+      const { pdf } = buildSubjectNotesPdf(subject, FORMULAS as [string, string][], LABS, REFERENCES);
+      return new Response(pdf,{headers:{"content-type":"application/pdf","content-disposition":`attachment; filename=btech-hons-rvu-${subject.id}-notes.pdf`}});
     }
 
 
@@ -565,7 +573,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const { labId, code } = await body();
       const lab = LAB_INDEX.get(String(labId));
       if (!lab) return err("Lab not found.", 404);
-      const { checks, passed } = checkLabTerminal(lab, String(code || ""));
+      const { checks, passed, output, expected } = checkLabTerminal(lab, String(code || ""));
       if (passed) {
         await db.query(
           `INSERT INTO lab_progress (user_id, lab_id, done, updated_at) VALUES ($1,$2,1,now())
@@ -573,7 +581,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
           [user.id, lab.id]);
         await awardXp(user.id, `lab:${lab.id}`, LAB_XP); await markActivity(user.id);
       }
-      return json({ ok:true, passed, checks, expected: lab.terminal.expected,
+      return json({ ok:true, passed, checks, output, expected,
         hint: passed ? `🎉 Lab passed! Marked complete, +${LAB_XP} XP (once per lab).` : "Missing steps are marked ❌. Fix those lines and Run / Check again. Hint: " + lab.terminal.hint,
         ...(await stateFor(user)) });
     }

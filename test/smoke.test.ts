@@ -1,7 +1,8 @@
 process.env.PBKDF2_ITERATIONS = "1000"; // fast hashing in tests only
 import { connectTestDb, migrate } from "../server/src/db";
 import { totpCode } from "../server/src/auth-security";
-import { createApp, SUBJECTS } from "../server/src/app";
+import { createApp, SUBJECTS, LABS } from "../server/src/app";
+import { LAB_CORRECT, LAB_WRONG } from "./lab-fixtures";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra = "") {
@@ -126,17 +127,53 @@ const clientJs = await Bun.file(new URL("../client/app.js", import.meta.url)).te
 check("videos play in-page via nocookie embed, no YouTube navigation", clientJs.includes("youtube-nocookie.com/embed/") && clientJs.includes("video-facade") && !clientJs.includes("youtube.com/watch"));
 check("formulas present", c2.formulas.length>=12);
 check("coding 12 challenges, checks not leaked", c2.coding.length===12 && c2.coding.every((c:any)=>c.checks===undefined));
+// Separate notes PDF per subject (no combined all-subjects PDF)
+const pdfPlainText = (pdf: string) =>
+  [...pdf.matchAll(/\((?:\\.|[^()\\])*\) Tj/g)]
+    .map((m) => m[0].slice(1, -4).replace(/\\([()\\])/g, "$1")).join(" ").replace(/\s+/g, " ");
+const cleanTitle = (t: string) => t.replace(/^Module \d+:\s*/i, "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
+const LAB_SUBJECT_COUNTS: Record<string, number> = { "data-structures": 9, "dbms": 11, "operating-systems": 11, "digital-circuits": 9 };
+const notesInfo: string[] = [];
+for (const sub of SUBJECTS) {
+  res = await req(`/api/notes/${sub.id}.pdf`);
+  const pdf = await res.text();
+  const text = pdfPlainText(pdf);
+  const pages = (pdf.match(/\/Type \/Page[^s]/g) || []).length;
+  notesInfo.push(`${sub.id}: ${pages} pages, ${Math.round(pdf.length / 1024)} KB`);
+  const ownTitles = sub.modules.map((m: any) => cleanTitle(m.title));
+  const otherTitles = SUBJECTS.filter((x: any) => x.id !== sub.id)
+    .flatMap((x: any) => x.modules.map((m: any) => cleanTitle(m.title)));
+  const labCount = LAB_SUBJECT_COUNTS[sub.id] || 0;
+  check(`notes pdf ${sub.id}: PDF, filename, own subject+modules only`,
+    res.status === 200 && pdf.startsWith("%PDF") &&
+    (res.headers.get("content-type") || "").includes("application/pdf") &&
+    (res.headers.get("content-disposition") || "").includes(`btech-hons-rvu-${sub.id}-notes.pdf`) &&
+    text.includes(sub.name) && text.includes(sub.code) &&
+    ownTitles.every((t: string) => text.includes(t)) &&
+    otherTitles.every((t: string) => !text.includes(t)) &&
+    text.includes("Contents") && text.includes("How to Use These Notes") &&
+    text.includes("Practice questions") && text.includes("Exam tips") &&
+    pdf.includes("/MediaBox [0 0 595 842]") && text.includes("Page 2 of"),
+    `pages=${pages} missing=${ownTitles.filter((t: string) => !text.includes(t))} leaked=${otherTitles.filter((t: string) => text.includes(t))}`);
+  check(`notes pdf ${sub.id}: lab appendix ${labCount ? labCount + " labs" : "absent"}, formula sheet ${sub.id === "linear-algebra" ? "present" : "absent"}, references own subject`,
+    (labCount ? (text.includes("Appendix: Lab Programs") && text.includes(`${labCount} labs`) &&
+      LABS.filter((l: any) => l.subjectId === sub.id).every((l: any) => text.includes(cleanTitle(l.title).slice(0, 40))))
+      : !text.includes("Appendix: Lab Programs")) &&
+    (sub.id === "linear-algebra" ? text.includes("Linear Algebra Formula Sheet") : !text.includes("Linear Algebra Formula Sheet")) &&
+    text.includes("Textbook References") && !text.includes("14-Week Study Plan"));
+}
+console.log("notes pdfs:", notesInfo.join(" | "));
+res = await req("/api/notes/nope-subject.pdf");
+check("notes pdf unknown subject 404", res.status === 404 && (await res.json()).ok === false);
 res = await req("/api/notes.pdf");
-const pdfText = await res.text();
-check("notes pdf generated", res.status===200 && pdfText.startsWith("%PDF") && pdfText.includes("Formula"));
-check("notes pdf standard format: cover+contents+all subjects+sections",
-  pdfText.includes("Simple-English Study Notes") && pdfText.includes("Contents") &&
-  pdfText.includes("How to Use These Notes") && pdfText.includes("Practice questions") &&
-  pdfText.includes("Exam tips") && pdfText.includes("must-remember box") &&
-  SUBJECTS.every((s:any)=>pdfText.includes(s.name)) &&
-  (pdfText.match(/\/Type \/Page[^s]/g)||[]).length >= 80,
-  `pages=${(pdfText.match(/\/Type \/Page[^s]/g)||[]).length}`);
-check("notes pdf A4 + page numbers footer", pdfText.includes("/MediaBox [0 0 595 842]") && pdfText.includes("Page 2 of"));
+const oldNotes = await res.json();
+check("old combined /api/notes.pdf gone (404 JSON pointing to per-subject)",
+  res.status === 404 && oldNotes.ok === false && oldNotes.subjects?.length === 10 &&
+  oldNotes.subjects.every((x: any) => x.url === `/api/notes/${x.id}.pdf`));
+check("client per-subject notes links, no all-subjects link",
+  clientJs.includes("/api/notes/${s.id}.pdf") && clientJs.includes("separate for each subject") &&
+  clientJs.includes("Download ${esc(s.name)} Notes PDF") &&
+  !clientJs.includes('"/api/notes.pdf"') && !clientJs.includes("all 10 subjects"));
 const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
 res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
 const tut = await res.json();
@@ -225,7 +262,7 @@ check("unknown lab rejected", res.status===404);
 res=await req("/api/labs/complete",{body:{labId:"linear-algebra:1",done:true}},cookieC);
 check("removed subject lab rejected", res.status===404);
 
-// In-lab terminal (pattern-checked, pass = complete + XP)
+// In-lab terminal: steps AND output/values checked, own work required
 check("every lab has terminal task/hint/starter/expected, checks not leaked",
   c2.labs.every((l:any)=>l.terminal&&l.terminal.task&&l.terminal.hint&&l.terminal.starter!==undefined&&l.terminal.expected&&l.terminal.checks===undefined));
 check("client lab terminal UI", clientJs.includes("labDetailView")&&clientJs.includes("@btech-lab")&&clientJs.includes("Run / Check")&&clientJs.includes("/api/labs/check"));
@@ -235,27 +272,40 @@ check("DS stack full C program like example", (()=>{const st=c2.labs.find((l:any
 check("leetcode split screen left question right compiler", clientJs.includes("lab-split")&&clientJs.includes("lab-left")&&clientJs.includes("lab-right")&&clientJs.includes("Output Console")&&clientJs.includes("#/lab/"));
 check("references legal links 54 books", (()=>{const all=Object.values(c2.references).flatMap((r:any)=>[...r.textBooks,...r.referenceBooks]);const linked=all.filter((b:any)=>b.link);return all.length===54&&linked.length===51&&all.filter((b:any)=>b.linkType==="Free PDF").length===2&&linked.every((b:any)=>/^https?:\/\//.test(b.link)&&["Free PDF","Publisher","Library"].includes(b.linkType))&&!linked.some((b:any)=>/pdfdrive|oceanofpdf|z-lib|scribd|dokumen/i.test(b.link))&&clientJs.includes("Search in college library")&&clientJs.includes("Free PDF");})());
 check("references all subjects from syllabus PDF", c2.references&&SUBJECTS.every((x:any)=>c2.references[x.id]&&Array.isArray(c2.references[x.id].textBooks)&&Array.isArray(c2.references[x.id].referenceBooks))&&clientJs.includes("referencesView")&&clientJs.includes("Textbook References")&&clientJs.includes("Not listed in syllabus PDF"));
-check("notes pdf includes 40 required lab programs + references appendix, no other labs", pdfText.includes("Appendix: Lab Programs")&&pdfText.includes("40 full lab programs")&&pdfText.includes("Full Program")&&pdfText.includes("Textbook References")&&pdfText.includes("Sample Output")&&!pdfText.includes("95 full lab programs"));
+const labCheckApi = async (labId:string, code:string) =>
+  (await req("/api/labs/check",{body:{labId,code}},cookieC)).json();
 const xpLabBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
-res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
-const labCheck=await res.json();
-check("DS lab terminal pass marks complete +30 XP", labCheck.passed===true&&labCheck.labsDone.includes("data-structures:1")&&labCheck.xp===xpLabBefore+30, JSON.stringify(labCheck.checks));
-res=await req("/api/labs/check",{body:{labId:"data-structures:1",code:"def factorial(n):\n if n<=1: return 1\n return n*factorial(n-1)\nprint(factorial(5))"}},cookieC);
-check("lab terminal XP only once", (await res.json()).xp===xpLabBefore+30);
-res=await req("/api/labs/check",{body:{labId:"dbms:7",code:"SELECT s.name FROM students s JOIN courses c ON s.course_id=c.id; SELECT * FROM students s LEFT JOIN courses c ON s.course_id=c.id;"}},cookieC);
-check("DBMS join lab terminal pass", (await res.json()).passed===true);
-res=await req("/api/labs/check",{body:{labId:"operating-systems:4",code:"#include <unistd.h>\nint main(){ pid_t pid=fork(); if(pid==0){printf(\"child %d\",getpid());} else {wait(NULL); printf(\"parent %d\",getpid());} }"}},cookieC);
-check("OS fork lab terminal pass", (await res.json()).passed===true);
-res=await req("/api/labs/check",{body:{labId:"digital-circuits:1",code:"00 -> 0\n01 -> 1\n10 -> 1\n11 -> 0\nConclusion: output matches truth table"}},cookieC);
-check("generic digital lab terminal pass", (await res.json()).passed===true);
-res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:"hello world"}},cookieC);
-const labBad=await res.json();
-check("bad lab code rejected, not completed", labBad.passed===false&&!labBad.labsDone.includes("data-structures:3")&&labBad.checks.some((x:any)=>!x.ok));
+let labCheck = await labCheckApi("data-structures:1", LAB_CORRECT["data-structures:1"]);
+check("DS factorial lab pass output 120 marks complete +30 XP",
+  labCheck.passed===true&&labCheck.output==="120"&&labCheck.expected.includes("120")&&
+  labCheck.labsDone.includes("data-structures:1")&&labCheck.xp===xpLabBefore+30, JSON.stringify(labCheck.checks));
+labCheck = await labCheckApi("data-structures:1", LAB_CORRECT["data-structures:1"]);
+check("lab terminal XP only once", labCheck.xp===xpLabBefore+30);
+labCheck = await labCheckApi("data-structures:3", "stack = []\nstack.append(1)\nstack.append(2)\nitem = stack.pop()\nprint(item)\nprint(stack[-1])");
+check("DS stack lab wrong values fail with actual output, no completion",
+  labCheck.passed===false&&labCheck.output==="Popped 2"&&!labCheck.labsDone.includes("data-structures:3"), JSON.stringify(labCheck.checks));
+// Every lab: unchanged starter fails, comment-only fails, whitespace-only
+// fails, correct fixture passes, wrong-value fixture fails.
+const labFailures: string[] = [];
+for (const lab of LABS) {
+  const unchanged = await labCheckApi(lab.id, lab.program);
+  const commentOnly = await labCheckApi(lab.id, lab.program + "\n// my values: push 11\n// my values: push 22\n# comment\n-- comment");
+  const whitespace = await labCheckApi(lab.id, lab.program.replace(/\n/g, "\n   "));
+  const correct = await labCheckApi(lab.id, LAB_CORRECT[lab.id] || "");
+  const wrong = await labCheckApi(lab.id, LAB_WRONG[lab.id] || "");
+  if (unchanged.passed || commentOnly.passed || whitespace.passed || !correct.passed || wrong.passed)
+    labFailures.push(`${lab.id} unchanged=${unchanged.passed} comment=${commentOnly.passed} ws=${whitespace.passed} correct=${correct.passed} wrong=${wrong.passed} correctFailed=${correct.checks.filter((x:any)=>!x.ok).map((x:any)=>x.label).join("|")}`);
+}
+check("all 40 labs: unchanged/comment/whitespace fail, correct passes, wrong values fail",
+  labFailures.length===0, labFailures.join(" ; "));
+// Full program + 2 meaningful test lines passes (menu/input labs)
 const stackLab=c2.labs.find((l:any)=>l.id==="data-structures:3");
-res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:stackLab.program}},cookieC);
-check("unchanged full program does not pass (must change sample values)", (await res.json()).passed===false);
-res=await req("/api/labs/check",{body:{labId:"data-structures:3",code:stackLab.program+"\n// my values: push 11\n// my values: push 22"}},cookieC);
-check("full program with own lines passes", (await res.json()).passed===true);
+labCheck = await labCheckApi("data-structures:3", stackLab.program+"\n// my values: push 11\n// my values: push 22");
+check("full program + comment-only lines does NOT pass (reversed old bug)", labCheck.passed===false);
+labCheck = await labCheckApi("data-structures:3", stackLab.program+"\npush(10);\npush(20);\npop();\npeek();");
+check("full program + meaningful test lines push 10/20 passes", labCheck.passed===true, JSON.stringify(labCheck.checks));
+labCheck = await labCheckApi("data-structures:3", "hello world");
+check("bad lab code rejected with checks + output/expected", labCheck.passed===false&&labCheck.checks.some((x:any)=>!x.ok)&&!!labCheck.output&&!!labCheck.expected);
 res=await req("/api/labs/check",{body:{labId:"nope:1",code:"x"}},cookieC);
 check("unknown lab check rejected", res.status===404);
 

@@ -355,16 +355,30 @@ function examTips(subject: any, m: any): string[] {
 
 interface TocEntry { title: string; page: number; level: 0 | 1 }
 
-export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any, labs: any[] = [], references: Record<string, any> = {}): { pdf: string; pages: number } {
+export function buildSubjectNotesPdf(subject: any, formulas: [string, string][], labs: any[] = [], references: Record<string, any> = {}): { pdf: string; pages: number } {
+  // One subject only: its 5 modules, its lab programs (required lab
+  // subjects only), its textbook references, and the formula sheet only
+  // for Linear Algebra. No all-subject study plan; a short subject study
+  // tip is included instead (see How to Use page).
+  return buildNotesPdf([subject],
+    subject.id === "linear-algebra" ? formulas : [],
+    undefined,
+    labs.filter((l: any) => l.subjectId === subject.id),
+    { [subject.id]: references[subject.id] },
+    true);
+}
+
+export function buildNotesPdf(subjects: any[], formulas: [string, string][], studyPlan?: any, labs: any[] = [], references: Record<string, any> = {}, singleSubject = false): { pdf: string; pages: number } {
   // ---- Body first (formula sheet, subjects, study plan) so TOC page
-  // numbers are exact. Front matter is a fixed 4 pages:
-  // 1 cover, 2 how-to-use, 3-4 contents.
-  const FRONT = 4;
+  // numbers are exact. Front matter: cover, how-to-use, contents
+  // (1 contents page for a single subject, 2 for the combined book).
+  const FRONT = singleSubject ? 3 : 4;
   const body = new Doc();
   const toc: TocEntry[] = [];
   const tocPage = () => body.pageIndex + FRONT + 1;
 
-  // Formula sheet
+  // Formula sheet (Linear Algebra only; empty list skips it)
+  if (formulas.length) {
   body.label = "Linear Algebra Formula Sheet";
   body.heading("Linear Algebra Formula Sheet", 1);
   body.para("Keep this sheet open while solving problems. First write the formula, then put the values, then check the answer.", { spaceAfter: 10 });
@@ -377,11 +391,12 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     "3. Put the numbers in, one step at a time.",
     "4. Box the final answer and check: does the answer look reasonable?",
   ], { fill: LIGHT_TEAL });
+  }
 
   subjects.forEach((sub: any, si: number) => {
     body.newPage(`${sub.name} (${sub.code})`);
-    toc.push({ title: `Subject ${si + 1}: ${sub.name} (${sub.code})`, page: tocPage(), level: 0 });
-    body.para(`SUBJECT ${si + 1} OF ${subjects.length}`, { size: 10, font: "F2", color: TEAL, spaceAfter: 2 });
+    toc.push({ title: singleSubject ? `${sub.name} (${sub.code})` : `Subject ${si + 1}: ${sub.name} (${sub.code})`, page: tocPage(), level: 0 });
+    body.para(singleSubject ? `${sub.code} - SEMESTER II` : `SUBJECT ${si + 1} OF ${subjects.length}`, { size: 10, font: "F2", color: TEAL, spaceAfter: 2 });
     body.heading(sub.name, 1);
     body.table(["Course code", "Credits", "Modules", "Assessment"],
       [[sub.code, String(sub.credits ?? "-"), String(sub.modules.length), "CIE 70 + SEE 30, pass 40"]],
@@ -391,20 +406,21 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     body.para(sub.overview || "", { spaceAfter: 10 });
     body.heading("Modules in this subject", 3);
     body.table(["Module", "Topic", "Hours"],
-      sub.modules.map((m: any, mi: number) => [`${si + 1}.${mi + 1}`, cleanText(m.title).replace(/^Module \d+:\s*/i, ""), String(m.hours ?? "-")]),
+      sub.modules.map((m: any, mi: number) => [singleSubject ? String(mi + 1) : `${si + 1}.${mi + 1}`, cleanText(m.title).replace(/^Module \d+:\s*/i, ""), String(m.hours ?? "-")]),
       [70, CONTENT_W - 130, 60]);
     body.para("Study one module at a time. Read the summary, learn the key points, do the worked example yourself, then try the practice questions without seeing the answers.", { font: "F4", color: GREY });
 
     sub.modules.forEach((m: any, mi: number) => {
       const title = cleanText(m.title).replace(/^Module \d+:\s*/i, "");
-      body.label = `${sub.name} - Module ${si + 1}.${mi + 1}`;
+      const modLabel = singleSubject ? `Module ${mi + 1}` : `Module ${si + 1}.${mi + 1}`;
+      body.label = `${sub.name} - ${modLabel}`;
       if (body.y < TOP - 20) {
         body.ensure(120); // never leave a module heading alone at page bottom
         if (body.y < TOP - 20) { body.gap(10); body.line(MARGIN, MARGIN + CONTENT_W, body.y + 6, TEAL, 1.2); body.gap(14); }
       }
-      toc.push({ title: `Module ${si + 1}.${mi + 1}  ${title}`, page: tocPage(), level: 1 });
+      toc.push({ title: `${modLabel}  ${title}`, page: tocPage(), level: 1 });
       body.para(`${sub.name.toUpperCase()} (${sub.code})`, { size: 9.5, font: "F2", color: TEAL, spaceAfter: 2 });
-      body.heading(`Module ${si + 1}.${mi + 1}: ${title}`, 2);
+      body.heading(`${modLabel}: ${title}`, 2);
       const terms = (m.concepts || []).map((c: any) => cleanText(c.term));
       body.table(["Study time (approx.)", "Main terms to learn"],
         [[`${m.hours ?? "-"} hours`, terms.join(", ")]],
@@ -446,7 +462,9 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
     body.newPage("Lab Programs - Full Programs");
     toc.push({ title: "Appendix: Lab Programs (Full Programs)", page: tocPage(), level: 0 });
     body.heading("Appendix: Lab Programs (Full Programs)", 1);
-    body.para("Required lab subjects only: Data Structures, DBMS, Operating Systems and Digital Circuits (40 labs). Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.", { spaceAfter: 10 });
+    body.para(singleSubject
+      ? `${subjects[0].name} lab programs (${labs.length} labs). Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.`
+      : "Required lab subjects only: Data Structures, DBMS, Operating Systems and Digital Circuits (40 labs). Every lab in standard record format: Aim, Algorithm, Full Program, Sample Input, Sample Output, Explanation and Viva. Write in your record in this same order. Change sample values and run the program yourself before writing output.", { spaceAfter: 10 });
     subjects.forEach((sub: any, si: number) => {
       const subLabs = labs.filter((l: any) => l.subjectId === sub.id);
       if (!subLabs.length) return;
@@ -456,7 +474,7 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
       subLabs.forEach((l: any) => {
         body.label = `${sub.name} Lab ${l.number}`;
         body.ensure(140);
-        body.heading(`Lab ${si + 1}.${l.number}: ${cleanText(l.title)}`, 3);
+        body.heading(singleSubject ? `Lab ${l.number}: ${cleanText(l.title)}` : `Lab ${si + 1}.${l.number}: ${cleanText(l.title)}`, 3);
         body.para(l.aim, { prefix: "Aim:", spaceAfter: 6 });
         body.heading("Algorithm", 3);
         (l.algorithm || l.steps || []).forEach((a: string, i: number) => body.para(a, { prefix: `${i + 1}.`, indent: 10, spaceAfter: 2 }));
@@ -512,17 +530,25 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
   front.text("School of Computer Science and Engineering", MARGIN, PAGE_H - 92, 11, "F1", WHITE);
   front.text("B.Tech. (Hons.) Computer Science and Engineering", MARGIN, PAGE_H - 112, 11, "F1", WHITE);
   front.y = PAGE_H - 240;
-  front.para("SEMESTER II", { size: 13, font: "F2", color: TEAL, spaceAfter: 14 });
-  for (const ln of wrapText("Simple-English Study Notes", 30, CONTENT_W, "F2")) {
+  front.para(singleSubject ? `SEMESTER II - ${subjects[0].code}` : "SEMESTER II", { size: 13, font: "F2", color: TEAL, spaceAfter: 14 });
+  for (const ln of wrapText(singleSubject ? `${subjects[0].name} Notes` : "Simple-English Study Notes", 30, CONTENT_W, "F2")) {
     front.text(ln, MARGIN, front.y, 30, "F2", NAVY); front.y -= 38;
   }
   front.gap(6);
   front.line(MARGIN, MARGIN + 120, front.y, TEAL, 2.5); front.gap(22);
-  front.para(`All ${subjects.length} subjects  |  ${subjects.reduce((n:any,s:any)=>n+s.modules.length,0)} modules  |  ${labs.length} full lab programs  |  Textbook references  |  Formula sheet`,
+  front.para(singleSubject
+    ? `${subjects[0].modules.length} modules${labs.length ? `  |  ${labs.length} full lab programs` : ""}  |  Textbook references${formulas.length ? "  |  Formula sheet" : ""}  |  Simple English`
+    : `All ${subjects.length} subjects  |  ${subjects.reduce((n:any,s:any)=>n+s.modules.length,0)} modules  |  ${labs.length} full lab programs  |  Textbook references  |  Formula sheet`,
     { size: 11.5, color: GREY, spaceAfter: 26 });
-  front.table(["Subject", "Code"],
-    subjects.map((s: any, i: number) => [`${i + 1}. ${s.name}`, s.code]),
-    [CONTENT_W - 110, 110], { size: 10 });
+  if (singleSubject) {
+    front.table(["Module", "Topic"],
+      subjects[0].modules.map((m: any, i: number) => [String(i + 1), cleanText(m.title).replace(/^Module \d+:\s*/i, "")]),
+      [80, CONTENT_W - 80], { size: 10 });
+  } else {
+    front.table(["Subject", "Code"],
+      subjects.map((s: any, i: number) => [`${i + 1}. ${s.name}`, s.code]),
+      [CONTENT_W - 110, 110], { size: 10 });
+  }
   front.para("Assessment: CIE 70 + SEE 30. Pass mark 40 (minimum 28 in CIE and 12 in SEE).",
     { font: "F2", color: NAVY, spaceAfter: 6 });
   front.para("BTech Hons RVU study website: btechcs-rvu.onrender.com", { color: GREY });
@@ -553,13 +579,20 @@ export function buildNotesPdf(subjects: any[], formulas: [string, string][], stu
      ["SEE (semester-end exam)", "30", "12"],
      ["Total", "100", "40"]],
     [CONTENT_W - 220, 110, 110]);
+  if (singleSubject) {
+    front.heading(`Study tip for ${subjects[0].name}`, 3);
+    front.para(labs.length
+      ? "Do one module, then do its related lab program in the same week. Reading plus doing together is the fastest way to remember. Revise the must-remember boxes every Sunday."
+      : "Do one module at a time and revise the must-remember boxes every Sunday. Short daily study beats one long day before the exam.", { spaceAfter: 8 });
+  }
   front.box("One honest note", [
     "These are study notes to help you understand. Always also read your class notes and the official syllabus. If any topic in class is different, follow your teacher.",
   ], { fill: LIGHT_TEAL });
 
   // Contents (2 pages; entries were recorded with exact page numbers)
-  const perPage = Math.ceil(toc.length / 2);
-  for (let p = 0; p < 2; p++) {
+  const contentsPages = singleSubject ? 1 : 2;
+  const perPage = Math.ceil(toc.length / contentsPages);
+  for (let p = 0; p < contentsPages; p++) {
     front.newPage("Contents");
     front.heading(p === 0 ? "Contents" : "Contents (continued)", 1);
     for (const e of toc.slice(p * perPage, (p + 1) * perPage)) {
