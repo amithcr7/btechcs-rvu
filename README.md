@@ -7,7 +7,7 @@ Simple-English lessons for all 10 Semester II subjects: 6 main (Linear Algebra, 
 Operating Systems, Digital Circuits, Entrepreneurial Mindset) plus alternate/shared
 (Engineering Explorations CS1841, Exploring Science CS1806, Constitution of India and
 Professional Ethics, Yoga & Wellbeing CS1925), each with 5 module lessons,
-worked examples, hands-on practice, hint/answer questions, lab lists, subject quizzes,
+worked examples, hands-on practice, hint/answer questions, lab lists, hard subject quizzes (application/calculation) + hard PYQ-style practice,
 flashcards, AI Tutor (simple English, offline knowledge base, optional Gemini via GEMINI_API_KEY env), video references (2 free YouTube per main subject, same-screen embed), CIE+SEE style practice mock test (80% pass, not real previous papers), Data Structures + SQL coding practice terminal (steps and output/values checked server-side without executing student code; wrong values fail, comments do not count), 40 required labs (DS/DBMS/OS/Digital) with steps and output/values checked server-side without executing student code (own meaningful code lines required; comments/renaming do not count; offline lab completion also available), Linear Algebra formula sheet + separate notes PDF per subject (/api/notes/<subjectId>.pdf, e.g. /api/notes/data-structures.pdf; no combined all-subjects PDF; printable KWL chart page in each PDF and a fillable saved KWL chart on each subject page), a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
 per-user progress. All modules are open — no sequential locking.
 

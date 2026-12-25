@@ -342,8 +342,8 @@ function quizView(id) {
   const s = CONTENT.subjects.find((x) => x.id === id);
   if (!s) return notFound();
   const answers = new Array(s.quiz.length).fill(null);
-  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>📝 ${esc(s.name)} Quiz</h1>
-  <p class="muted">${s.quiz.length} questions. Best score is saved. +10 XP for every new best-score point.</p><div id="quizBox"></div>
+  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>📝 ${esc(s.name)} Hard Quiz</h1>
+  <p class="muted">Hard Quiz — application and calculation questions. Take your time. ${s.quiz.length} questions. Best score is saved. +10 XP for every new best-score point.</p><div id="quizBox"></div>
   <button class="btn" id="submitQuiz">Submit Quiz</button><div id="quizMsg"></div>`;
   const box = document.getElementById("quizBox");
   function draw(results) {
@@ -391,7 +391,7 @@ function dailyView() {
   const picks = [];
   while (picks.length < 5) { const p = pool[Math.floor(rand() * pool.length)]; if (!picks.includes(p)) picks.push(p); }
   const answers = new Array(5).fill(null);
-  app.innerHTML = `<h1>⚡ Daily Challenge</h1><p class="muted">5 questions from all subjects. +20 XP once a day. ${ME.dailyDone ? `Already done today: ${ME.dailyDone.correct}/${ME.dailyDone.total} ✅ (practice again for fun, no extra XP)` : ""}</p><div id="dailyBox"></div>
+  app.innerHTML = `<h1>⚡ Daily Challenge</h1><p class="muted">5 hard questions from all subjects. Application and calculation — take your time. +20 XP once a day. ${ME.dailyDone ? `Already done today: ${ME.dailyDone.correct}/${ME.dailyDone.total} ✅ (practice again for fun, no extra XP)` : ""}</p><div id="dailyBox"></div>
   <button class="btn" id="submitDaily">Submit</button><div id="dailyMsg"></div>`;
   const box = document.getElementById("dailyBox");
   function draw(results) {
@@ -514,7 +514,7 @@ function mockView(){
   let questions=[],answers=[],seen=JSON.parse(sessionStorage.getItem("mockSeen")||"[]");
   app.innerHTML=`<h1>📄 Mock Test — CIE + SEE Style</h1>
   <div class="card"><p><b>Practice mock only.</b> These are practice questions in CIE+SEE style, <b>not real previous papers</b>.</p>
-  <p>20 questions · Pass = <b>80%</b> · Fresh questions on retry · +100 XP once a day per type when you pass</p>
+  <p>Hard questions — application and calculation. Take your time.</p><p>20 questions · Pass = <b>80%</b> · Fresh questions on retry · +100 XP once a day per type when you pass</p>
   <label>Choose</label><select id="mockSubject"><option value="">All Subjects (SEE style)</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)} (CIE style)</option>`).join("")}</select>
   <button class="btn" id="mockStart">Start Mock Test</button><div id="mockMsg"></div></div><div id="mockBox"></div>`;
   document.getElementById("mockStart").onclick=async()=>{
@@ -548,7 +548,7 @@ function pyqView(){
   <div class="card"><p><b>Real RVU papers</b> below open on <b>MNEMOS-ZERO</b>, a <b>student-run archive (not official RV University site)</b>. Papers are from earlier semesters/schemes, so check your course code. <a target="_blank" rel="noopener" href="${CONTENT.pyqArchive}">Open full Sem 2 archive ↗</a></p></div>
   ${CONTENT.subjects.map(s=>`<h2>${s.icon} ${esc(s.name)}</h2><div class="grid">${(CONTENT.pyqLinks||[]).filter(p=>p.subjectId===s.id).map(p=>`<div class="card"><span class="pill">${esc(p.exam)}</span><h3>${esc(p.title)}</h3><a class="btn" target="_blank" rel="noopener" href="${p.url}">Open Real Paper ↗</a></div>`).join("")||"<p class=muted>No real paper found yet for this subject in archive.</p>"}</div>`).join("")}
   <h2 style="margin-top:28px">✍️ PYQ-Style Practice (80% Pass)</h2>
-  <div class="card"><p>Practice questions written from topics seen in real RVU papers above. <b>These practice questions are not real papers.</b> Answers + simple explanation after submit. Fresh questions on retry. +100 XP once a day per type when you pass.</p>
+  <div class="card"><p>Practice questions written from topics seen in real RVU papers above. <b>These practice questions are not real papers.</b> Hard exam-level questions — application and calculation, take your time. Answers + simple explanation after submit. Fresh questions on retry. +100 XP once a day per type when you pass.</p>
   <label>Choose</label><select id="pyqSubject"><option value="">All Subjects</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join("")}</select>
   <button class="btn" id="pyqStart">Start PYQ Practice</button><div id="pyqMsg"></div></div><div id="pyqBox"></div>`;
   document.getElementById("pyqStart").onclick=async()=>{

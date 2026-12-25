@@ -31,6 +31,18 @@ check("every subject has 8 quiz + 8 flashcards",
   SUBJECTS.every((s: any) => s.quiz.length === 8 && s.flashcards.length === 8));
 check("quiz answers valid", SUBJECTS.every((s: any) => s.quiz.every((q: any) =>
   q.options.length === 4 && q.answer >= 0 && q.answer <= 3)));
+// Hard quiz quality: unique options/questions, explanations, balanced answer positions
+check("hard quiz: 4 unique options + explanation each", SUBJECTS.every((s: any) => s.quiz.every((q: any) =>
+  new Set(q.options).size === 4 && q.explain && q.explain.length >= 30)));
+check("hard quiz: no duplicate question text within subject", SUBJECTS.every((s: any) =>
+  new Set(s.quiz.map((q: any) => q.q)).size === s.quiz.length));
+const ansDist = (qs: any[]) => [0,1,2,3].map(i => qs.filter((q: any) => q.answer === i).length);
+check("hard quiz: answer positions balanced per subject (max 3 of 8 same letter)",
+  SUBJECTS.every((s: any) => Math.max(...ansDist(s.quiz)) <= 3),
+  JSON.stringify(SUBJECTS.map((s: any) => ansDist(s.quiz))));
+check("hard quiz: overall each letter used 15-25 times",
+  ansDist(SUBJECTS.flatMap((s: any) => s.quiz)).every((n: number) => n >= 15 && n <= 25),
+  JSON.stringify(ansDist(SUBJECTS.flatMap((s: any) => s.quiz))));
 
 // Health + content API (answers stripped)
 let res = await req("/healthz");
@@ -344,6 +356,17 @@ const pyqItems = pyqStart.questions.map((q:any)=>({qIndex:q.qIndex,choice:PYQ_PR
 res = await req("/api/pyq/submit",{body:{subjectId:"linear-algebra",items:pyqItems}},cookieC);
 const pyqRes = await res.json();
 check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
+check("hard PYQ: 6 per subject, 60 total, PYQ-style labelled", PYQ_PRACTICE.length===60 &&
+  SUBJECTS.every((s:any)=>PYQ_PRACTICE.filter((q:any)=>q.subjectId===s.id).length===6) &&
+  PYQ_PRACTICE.every((q:any)=>q.q.startsWith("PYQ-style:")));
+check("hard PYQ: 4 unique options, valid answer, explanation, no dup per subject",
+  PYQ_PRACTICE.every((q:any)=>new Set(q.options).size===4 && q.answer>=0 && q.answer<=3 && q.explain.length>=30) &&
+  SUBJECTS.every((s:any)=>{const qs=PYQ_PRACTICE.filter((q:any)=>q.subjectId===s.id);return new Set(qs.map((q:any)=>q.q)).size===qs.length;}));
+check("hard PYQ: answer positions not degenerate (overall each letter >=8)",
+  ansDist(PYQ_PRACTICE).every((n:number)=>n>=8), JSON.stringify(ansDist(PYQ_PRACTICE)));
+check("client hard quiz wording on quiz/mock/pyq pages",
+  clientJs.includes("Hard Quiz — application and calculation questions. Take your time.") &&
+  clientJs.includes("Hard exam-level questions"));
 
 // Labs from shared syllabus PDF
 check("labs total 40 required only (DS 9 + DBMS 11 + OS 11 + Digital 9)", Array.isArray(c2.labs) && c2.labs.length===40, `got ${c2.labs?.length}`);
