@@ -84,3 +84,14 @@ textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;fo
 .admin-table th,.admin-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
 .admin-table tbody tr:hover{background:var(--card2)}
 .admin-sort{background:none;border:none;color:var(--text);font:inherit;font-weight:800;cursor:pointer;padding:0}
+
+/* Hackathons */
+.hack-head{display:flex;gap:14px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin:12px 0;position:sticky;top:64px;z-index:20}
+.hack-head .grow{flex:1}
+.hack-timer{font-size:34px;font-weight:800;white-space:nowrap;color:var(--accent)}
+.hack-timer-low{color:var(--bad)}
+.lb-wrap{overflow:auto}
+.lb-table{border-collapse:collapse;width:100%;min-width:340px;font-size:15px}
+.lb-table th,.lb-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left}
+.lb-table tr.lb-you{background:var(--card2)}
+@media(max-width:560px){.hack-timer{font-size:26px}.hack-head{top:60px;padding:10px}}

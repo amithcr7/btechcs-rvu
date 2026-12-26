@@ -106,7 +106,7 @@ drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDraw
 
 function renderDrawer() {
   const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
-    `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
+    `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/hackathon">🏆 Hackathons</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
     `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
     `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`, `<a href="#/references">📖 Textbook References</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
@@ -137,6 +137,9 @@ function badges() {
     ["👑", "Quiz King/Queen", `Score 80%+ in all ${CONTENT.subjects.length} quizzes`, quizBest.length >= CONTENT.subjects.length && quizBest.every((q) => q.best / q.total >= 0.8)],
     ["🔥", "7-Day Streak", "Study 7 days in a row", (ME?.streak || 0) >= 7],
     ["⭐", "XP Hunter", "Earn 1000 XP", (ME?.xp || 0) >= 1000],
+    ["🏆", "First Hackathon", "Finish 1 scored hackathon (Weekly or Pro)", (ME?.hackathon?.scoredCount || 0) >= 1],
+    ["🥇", "Hackathon Star", "Score 800+ in Weekly Hackathon", (ME?.hackathon?.weeklyBest || 0) >= 800],
+    ["💎", "Pro Hacker", "Score 800+ in Pro Hackathon", (ME?.hackathon?.proBest || 0) >= 800],
   ];
 }
 
@@ -247,6 +250,7 @@ function homeView() {
   <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
   <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).filter(id=>(CONTENT.labs||[]).some(l=>l.id===id)).length}/${(CONTENT.labs||[]).length} labs done. Required lab subjects only: DS, DBMS, OS, Digital. Aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
   <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
+  <div class="card"><h3>🏆 Hackathons</h3><p>Weekly Hackathon (20 hard questions, 30 min) + Pro Hackathon (12 practical challenges). Score /1000, leaderboard, one scored try every week.</p><a class="btn" href="#/hackathon">Open Hackathons</a></div>
   <div class="card"><h3>🧮 Formula Sheet + Subject Notes</h3><p>Linear Algebra formulas + separate notes PDF for each subject.</p><a class="btn" href="#/formula">Open</a></div></div>`;
 }
 
@@ -806,11 +810,251 @@ function adminView(){
   });
 }
 
+// ---- Hackathons (Weekly + Pro) ----
+let hackTimer = null;
+function clearHackTimer() { if (hackTimer) { clearInterval(hackTimer); hackTimer = null; } }
+function fmtClock(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return (h ? h + ":" : "") + mm + ":" + String(s).padStart(2, "0");
+}
+function lbHtml(title, data) {
+  if (!data) return "";
+  const rows = (data.top || []).map((r) =>
+    `<tr${r.isYou ? ' class="lb-you"' : ""}><td>${r.rank}</td><td><b>${esc(r.name)}</b>${r.isYou ? " (You)" : ""}</td><td>${r.score}/1000</td><td>${fmtClock(r.elapsedSec || 0)}</td></tr>`).join("");
+  return `<div class="card" style="margin:12px 0"><h3>${esc(title)}</h3>
+  ${rows ? `<div class="lb-wrap"><table class="lb-table"><thead><tr><th>Rank</th><th>Name</th><th>Score</th><th>Time</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<p class="muted">No scored attempts yet this week. Be the first!</p>`}
+  ${data.own ? `<p>Your rank: <b>#${data.own.rank}</b> of ${data.own.totalPlayers} · Score <b>${data.own.score}/1000</b> · Time ${fmtClock(data.own.elapsedSec || 0)}</p>`
+    : `<p class="muted">You have no scored attempt yet.</p>`}</div>`;
+}
+async function hackathonView() {
+  clearHackTimer();
+  app.innerHTML = `<h1>🏆 Hackathons</h1><p class="muted">Loading hackathons...</p>`;
+  let status, lbWeekly, lbPro;
+  try {
+    [status, lbWeekly, lbPro] = await Promise.all([
+      api("/api/hackathon/status"),
+      api("/api/hackathon/leaderboard?mode=weekly"),
+      api("/api/hackathon/leaderboard?mode=pro"),
+    ]);
+  } catch (e) {
+    app.innerHTML = `<h1>🏆 Hackathons</h1><div class="error">Could not load. ${esc(e.message)}</div>`;
+    return;
+  }
+  const modeCard = (mode, title, lines, st, extra = "") => {
+    const btn = st.inProgress ? `▶ Resume ${title} — timer is running!`
+      : st.scoredDone ? `Practice Try — not scored`
+      : `▶ Start ${title} (scored)`;
+    const stateLine = st.inProgress ? `<p class="error">⏳ Your scored attempt is in progress. Timer keeps running even if you leave this page. Resume now!</p>`
+      : st.scoredDone ? `<p class="success">✅ Scored attempt done this week: <b>${st.score}/1000</b> (${st.correct} correct). Practice try after that does not change score, XP or leaderboard.</p>`
+      : `<p>One scored try every week. New hackathon every Monday 00:00 IST.</p>`;
+    return `<div class="card" style="margin:12px 0"><h2>${title}</h2>${lines}${stateLine}
+    <p class="muted">Your best score (all weeks): <b>${st.bestScore}/1000</b></p>${extra}
+    <button class="btn good" id="hackStart-${mode}">${btn}</button><div id="hackMsg-${mode}"></div></div>`;
+  };
+  app.innerHTML = `<h1>🏆 Hackathons</h1>
+  <div class="card"><h3>📋 Simple rules</h3>
+  <ul>
+    <li><b>One scored try every week</b> for Weekly and one for Pro. Practice try after that — practice does not change score, XP or leaderboard.</li>
+    <li>New hackathon every <b>Monday 00:00 IST</b>. Same Weekly questions for all students in that week.</li>
+    <li>Timer starts when you tap Start and keeps running if you leave the page. Page auto-submits when time finishes.</li>
+    <li>Submit before time ends. Late submit is scored as <b>time-up</b> with answers received, no speed bonus.</li>
+    <li>XP once per week: 800+ score = 200 XP, 600+ = 150 XP, 400+ = 100 XP, finishing = 50 XP.</li>
+  </ul></div>
+  ${modeCard("weekly", "⚡ Weekly Hackathon",
+    `<p><b>20 hard questions · 30 minutes · Score /1000</b></p>
+     <p>2 questions from every subject (Hard Quiz + PYQ-style). 40 points per correct answer (800) + speed bonus up to 200 if at least half are correct.</p>`,
+    status.weekly)}
+  ${modeCard("pro", "💎 Pro Hackathon",
+    `<p><b>12 practical challenges · Score /1000</b></p>
+     <p>Data Structures code, DBMS SQL, OS calculations, Digital Circuits, Linear Algebra, debug/scenario. Code is checked by steps and values — code is not run on a real server. Hint costs ${status.hintCost} points. Check button: ${status.checkLimit} checks per challenge. Expected answers show after final submit.</p>`,
+    status.pro,
+    status.pro.inProgress ? "" : `<label>Choose your time</label>
+    <select id="proDuration"><option value="45">45 minutes</option><option value="120">2 hours</option><option value="240">4 hours</option></select>`)}
+  <h2>⚡ Weekly Leaderboard — this week (${esc(status.weekKey)})</h2>
+  ${lbHtml("This week — top 20", lbWeekly.week)}
+  ${lbHtml(lbWeekly.allTime.label, lbWeekly.allTime)}
+  <h2>💎 Pro Leaderboard — this week (${esc(status.weekKey)})</h2>
+  ${lbHtml("This week — top 20", lbPro.week)}
+  ${lbHtml(lbPro.allTime.label, lbPro.allTime)}`;
+  const start = async (mode) => {
+    const msg = document.getElementById("hackMsg-" + mode);
+    const btn = document.getElementById("hackStart-" + mode);
+    btn.disabled = true;
+    try {
+      const body = { mode };
+      if (mode === "pro") {
+        const sel = document.getElementById("proDuration");
+        body.durationMin = sel ? Number(sel.value) : 45;
+      }
+      const r = await post("/api/hackathon/start", body);
+      drawHackAttempt(r);
+    } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; btn.disabled = false; }
+  };
+  document.getElementById("hackStart-weekly").onclick = () => start("weekly");
+  document.getElementById("hackStart-pro").onclick = () => start("pro");
+}
+function drawHackAttempt(r) {
+  clearHackTimer();
+  const isWeekly = r.mode === "weekly";
+  const items = isWeekly ? r.questions : r.challenges;
+  const answers = new Array(items.length).fill(null);
+  const hintsUsed = new Set();
+  let submitted = false;
+  const deadline = new Date(r.deadlineAt).getTime();
+  const clockOffset = new Date(r.serverNow).getTime() - Date.now();
+  const title = isWeekly ? "⚡ Weekly Hackathon" : "💎 Pro Hackathon";
+  const itemHtml = isWeekly
+    ? items.map((q, qi) => `<div class="card" style="margin:12px 0"><span class="pill">${esc(q.subjectName)}</span> <span class="pill">${esc(q.source)}</span><br><b>Q${qi + 1}. ${esc(q.q)}</b>
+      ${q.options.map((o, oi) => `<button class="option" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}</div>`).join("")
+    : items.map((c, ci) => `<div class="card" style="margin:12px 0"><span class="pill">${esc(c.subjectName)}</span> <span class="pill">${c.points} points</span>
+      <h3>${ci + 1}. ${esc(c.title)}</h3><p>${esc(c.task)}</p>
+      ${c.kind === "mcq"
+        ? c.options.map((o, oi) => `<button class="option" data-q="${ci}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")
+        : c.kind === "code" || c.kind === "sql"
+          ? `<div class="terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-hackathon:~$ ${esc(c.id)}</div><textarea rows="8" spellcheck="false" data-answer="${ci}" aria-label="${esc(c.title)} answer">${esc(c.starter || "")}</textarea></div>`
+          : `<input data-answer="${ci}" placeholder="${c.kind === "numeric" ? "Write only the number" : "Write your expression"}" autocomplete="off">`}
+      <div>
+        ${c.kind !== "mcq" ? `<button class="btn secondary" data-check="${ci}">▶ Check (${r.checkLimit} checks)</button>` : ""}
+        <button class="btn secondary" data-hint="${ci}">💡 Hint (-${r.hintCost} points)</button>
+      </div>
+      <div id="hackFeed-${ci}"></div></div>`).join("");
+  app.innerHTML = `<h1>${title}</h1>
+  <div class="hack-head">
+    <div class="hack-timer" id="hackClock">--:--</div>
+    <div class="grow">
+      <b>${r.scored ? "🏆 Scored attempt" : "📝 Practice try — not scored"}</b> · Week ${esc(r.weekKey)}<br>
+      <span id="hackProgress">Answered 0/${items.length}</span>
+      <div class="bar"><div id="hackBar" style="width:0%"></div></div>
+      <span class="muted">Auto-submit when time finishes. Timer keeps running if you leave this page.</span>
+    </div>
+  </div>
+  ${r.resumed ? `<div class="error">⏳ Resumed your attempt — timer was running while you were away.</div>` : ""}
+  ${itemHtml}
+  <button class="btn good" id="hackSubmit" style="width:100%">🏁 Submit ${isWeekly ? "Weekly" : "Pro"} Hackathon</button>
+  <div id="hackSubmitMsg"></div>`;
+  window.scrollTo(0, 0);
+  const drawProgress = () => {
+    const n = answers.filter((a, i) =>
+      a !== null && a !== undefined && String(a).trim() !== "" && a !== items[i].starter).length;
+    document.getElementById("hackProgress").textContent =
+      `${isWeekly ? "Answered" : "Attempted"} ${n}/${items.length}`;
+    document.getElementById("hackBar").style.width = Math.round(n / items.length * 100) + "%";
+  };
+  app.querySelectorAll(".option").forEach((b) => b.onclick = () => {
+    if (submitted) return;
+    const qi = +b.dataset.q;
+    answers[qi] = +b.dataset.o;
+    app.querySelectorAll(`.option[data-q="${qi}"]`).forEach((x) =>
+      x.classList.toggle("selected", +x.dataset.o === answers[qi]));
+    drawProgress();
+  });
+  app.querySelectorAll("[data-answer]").forEach((input) => {
+    const ci = +input.dataset.answer;
+    if (items[ci].starter) answers[ci] = items[ci].starter;
+    input.oninput = () => { answers[ci] = input.value; drawProgress(); };
+  });
+  app.querySelectorAll("[data-check]").forEach((b) => b.onclick = async () => {
+    const ci = +b.dataset.check, c = items[ci];
+    const feed = document.getElementById("hackFeed-" + ci);
+    b.disabled = true;
+    try {
+      const res = await post("/api/hackathon/pro/check",
+        { attemptId: r.attemptId, challengeId: c.id, answer: answers[ci] ?? "" });
+      feed.innerHTML = `<div class="${res.passed ? "success" : "error"}">
+        ${res.passed ? "✅ Passed this challenge!" : "❌ Not yet — fix ❌ steps below."}
+        <ul>${res.checks.map((x) => `<li>${x.ok ? "✅" : "❌"} ${esc(x.label)}</li>`).join("")}</ul>
+        Your output: <code>${esc(res.output)}</code><br>
+        <span class="muted">${esc(res.note)} Checks left: ${res.checksLeft}</span></div>`;
+      b.textContent = `▶ Check (${res.checksLeft} checks left)`;
+      if (res.checksLeft <= 0) return;
+    } catch (e) { feed.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    b.disabled = false;
+  });
+  app.querySelectorAll("[data-hint]").forEach((b) => b.onclick = async () => {
+    const ci = +b.dataset.hint, c = items[ci];
+    const feed = document.getElementById("hackFeed-" + ci);
+    if (!hintsUsed.has(c.id) && !confirm(`Hint costs ${r.hintCost} points from this challenge. Use hint?`)) return;
+    try {
+      const res = await post("/api/hackathon/pro/hint", { attemptId: r.attemptId, challengeId: c.id });
+      hintsUsed.add(c.id);
+      b.textContent = `💡 Hint used (-${r.hintCost} points)`;
+      feed.innerHTML = `<div class="success">💡 <b>Hint:</b> ${esc(res.hint)}</div>` + feed.innerHTML;
+    } catch (e) { feed.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  });
+  const submit = async (auto) => {
+    if (submitted) return;
+    const blank = items.length - answers.filter((a, i) =>
+      a !== null && a !== undefined && String(a).trim() !== "" && a !== items[i].starter).length;
+    if (!auto && blank > 0 && !confirm(`${blank} question(s) not answered. Submit anyway?`)) return;
+    submitted = true;
+    clearHackTimer();
+    const btn = document.getElementById("hackSubmit");
+    if (btn) { btn.disabled = true; btn.textContent = auto ? "⏰ Time up — auto-submitting..." : "Submitting..."; }
+    try {
+      const res = await post("/api/hackathon/submit",
+        { attemptId: r.attemptId, answers: answers.map((a) => a === null ? (isWeekly ? null : "") : a) });
+      ME = { ...ME, ...res }; renderDrawer();
+      drawHackResults(res);
+    } catch (e) {
+      submitted = false;
+      const msg = document.getElementById("hackSubmitMsg");
+      if (msg) msg.innerHTML = `<div class="error">${esc(e.message)} Please tap Submit again.</div>`;
+      if (btn) { btn.disabled = false; btn.textContent = "🏁 Submit again"; }
+    }
+  };
+  document.getElementById("hackSubmit").onclick = () => submit(false);
+  const tick = () => {
+    const left = Math.round((deadline - (Date.now() + clockOffset)) / 1000);
+    const clock = document.getElementById("hackClock");
+    if (!clock) { clearHackTimer(); return; }
+    clock.textContent = "⏱️ " + fmtClock(left);
+    clock.classList.toggle("hack-timer-low", left <= 60);
+    if (left <= 0) submit(true);
+  };
+  tick();
+  hackTimer = setInterval(tick, 1000);
+  drawProgress();
+}
+function drawHackResults(r) {
+  clearHackTimer();
+  const isWeekly = r.mode === "weekly";
+  const breakdown = isWeekly
+    ? `<p>Answer points: <b>${r.breakdown.answerPoints}</b> (${r.correct} correct x 40)<br>
+       Speed bonus: <b>+${r.breakdown.speedBonus}</b>${r.timeUp ? " (time-up: no speed bonus)" : ""}</p>`
+    : `<p>Challenge points: <b>${r.breakdown.challengePoints}</b><br>
+       Hint cost: <b>-${r.breakdown.hintCostTotal}</b></p>`;
+  const results = isWeekly
+    ? r.results.map((x, i) => `<div class="card" style="margin:12px 0"><span class="pill">${esc(x.subjectName)}</span><br><b>Q${i + 1}. ${esc(x.q)}</b>
+      ${x.options.map((o, oi) => `<button class="option ${x.answer === oi ? "correct" : x.choice === oi ? "wrong" : ""}" disabled>${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+      <p>${x.correct ? "✅ Correct" : "❌ Wrong"} — ${esc(x.explain)}</p></div>`).join("")
+    : r.results.map((x, i) => `<div class="card" style="margin:12px 0"><span class="pill">${esc(x.subjectName)}</span> <span class="pill">${x.earned}/${x.points} points</span>
+      <h3>${i + 1}. ${esc(x.title)} ${x.correct ? "✅" : "❌"}</h3>
+      <p>Your answer: <code>${esc(String(x.yourAnswer).slice(0, 200))}</code><br>
+      Expected answer: <b>${esc(x.expected)}</b>${x.hintUsed ? `<br><span class="muted">Hint used (-10 points if correct)</span>` : ""}</p>
+      <p>${esc(x.explain)}</p></div>`).join("");
+  app.innerHTML = `<h1>${isWeekly ? "⚡ Weekly" : "💎 Pro"} Hackathon Result</h1>
+  <div class="card" style="text-align:center">
+    <p style="font-size:44px;margin:6px 0"><b>${r.score}/1000</b></p>
+    <p>${r.correct}/${r.total} correct · Time ${fmtClock(r.elapsedSec || 0)}${r.timeUp ? " · ⏰ Time-up submit" : ""}</p>
+    ${r.practice ? `<p class="muted">📝 Practice try — score, XP and leaderboard not changed.</p>`
+      : `<p>🏆 Scored attempt saved for week ${esc(r.weekKey)}.${r.xpAwarded ? ` <b>+${r.xpAwarded} XP</b>` : ""}</p>`}
+    ${breakdown}
+    <button class="btn good" id="hackBack">🏆 Back to Hackathons + Leaderboard</button>
+  </div>
+  <h2>Answers + explanations</h2>${results}`;
+  window.scrollTo(0, 0);
+  document.getElementById("hackBack").onclick = () => hackathonView();
+}
+
 function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="#/">Go Home</a></div>`; }
 
 function route() {
   const hash = location.hash || "#/";
   const parts = hash.replace(/^#\//, "").split("/");
+  clearHackTimer();
   window.scrollTo(0, 0);
   if (!ME) {
     if (parts[0] === "register") return authView("register");
@@ -825,6 +1069,7 @@ function route() {
   if (parts[0] === "quiz") return quizView(parts[1]);
   if (parts[0] === "flashcards") return flashcardsView(parts[1]);
   if (parts[0] === "daily") return dailyView();
+  if (parts[0] === "hackathon") return hackathonView();
   if (parts[0] === "search") return searchView();
   if (parts[0] === "badges") return badgesView();
   if (parts[0] === "profile") return profileView();

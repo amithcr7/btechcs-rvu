@@ -108,6 +108,29 @@ CREATE TABLE IF NOT EXISTS totp_login_challenges (
   attempts INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS hackathon_attempts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  mode TEXT NOT NULL,
+  week_key TEXT NOT NULL,
+  scored INTEGER NOT NULL DEFAULT 1,
+  duration_sec INTEGER NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deadline_at TIMESTAMPTZ NOT NULL,
+  submitted_at TIMESTAMPTZ,
+  score INTEGER,
+  correct_count INTEGER,
+  elapsed_sec INTEGER,
+  time_up INTEGER NOT NULL DEFAULT 0,
+  answers TEXT,
+  hints TEXT NOT NULL DEFAULT '[]',
+  checks TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hackathon_one_scored
+  ON hackathon_attempts (user_id, mode, week_key) WHERE scored = 1;
+CREATE INDEX IF NOT EXISTS idx_hackathon_leaderboard
+  ON hackathon_attempts (mode, week_key, scored, score);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
 `;

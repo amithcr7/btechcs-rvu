@@ -11,6 +11,21 @@ worked examples, hands-on practice, hint/answer questions, lab lists, hard subje
 flashcards, AI Tutor (simple English, offline knowledge base, optional Gemini via GEMINI_API_KEY env), video references (2 free YouTube per main subject, same-screen embed), CIE+SEE style practice mock test (80% pass, not real previous papers), Data Structures + SQL coding practice terminal (steps and output/values checked server-side without executing student code; wrong values fail, comments do not count), 40 required labs (DS/DBMS/OS/Digital) with steps and output/values checked server-side without executing student code (own meaningful code lines required; comments/renaming do not count; offline lab completion also available), Linear Algebra short notes + 45 practice questions (Easy/Medium/Hard, solutions given) + formula sheet + separate notes PDF per subject (/api/notes/<subjectId>.pdf, e.g. /api/notes/data-structures.pdf; no combined all-subjects PDF; printable KWL chart page in each PDF and a fillable saved KWL chart on each subject page), a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
 per-user progress. All modules are open — no sequential locking.
 
+**Hackathons** (menu: 🏆 Hackathons, `#/hackathon`): Weekly Hackathon — 20 hard
+questions (2 per subject, from the hard quiz + PYQ-style pools, same seeded set for
+all students that week), 30 minutes, score /1000 (40/correct + speed bonus up to
+200 when at least half are correct); Pro Hackathon — 12 practical challenges
+(DS code, DBMS SQL, OS calculations, Digital Circuits, Linear Algebra,
+debug/scenario; points sum to 1000), duration choice 45 min / 2 hrs / 4 hrs,
+per-challenge Check (5 checks each, steps+values checked, code never executed),
+hints cost 10 points. One scored attempt per user per mode per ISO week
+(Asia/Kolkata, resets Monday 00:00 IST); practice retries after that do not
+change score/XP/leaderboard. Late submit after deadline + 60s grace is scored
+as time-up with answers received (Weekly speed bonus 0). XP once per week by
+score tier (800+ = 200, 600+ = 150, 400+ = 100, finish = 50). Weekly and
+all-time-best leaderboards (top 20 + own rank) per mode. Answers/expected
+values are server-only until final submit.
+
 Marks rule shown in the app: **CIE 70 (min 28) + SEE 30 (min 12), pass 40.**
 
 ## Stack

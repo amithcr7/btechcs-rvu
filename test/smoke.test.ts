@@ -3,6 +3,8 @@ import { connectTestDb, migrate } from "../server/src/db";
 import { totpCode } from "../server/src/auth-security";
 import { createApp, SUBJECTS, LABS } from "../server/src/app";
 import { LAB_CORRECT, LAB_WRONG } from "./lab-fixtures";
+import { istWeekKey, weeklyQuestions, scoreWeekly, xpForHackathonScore,
+  PRO_CHALLENGES, checkProChallenge, proAnswerCorrect } from "../server/src/hackathon";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra = "") {
@@ -544,6 +546,238 @@ check("2FA disable with password", res.status===200&&(await res.json()).user.tot
 res = await req2("/api/auth/login",{body:{email:"verify@example.com",password:"verifypassword1"}});
 check("login normal after 2FA off", res.status===200&&!!cookieOf(res));
 check("client verify + 2FA UI", clientJs.includes("verifyEmailView")&&clientJs.includes("/api/auth/email/verify")&&clientJs.includes("needsTotp")&&clientJs.includes("/api/auth/totp/setup")&&clientJs.includes("Two-Factor Authentication"));
+
+
+// ---- Hackathons (Weekly + Pro) ----
+// Week key: ISO week in Asia/Kolkata, resets Monday 00:00 IST
+check("hackathon week key Saturday IST", istWeekKey(new Date("2026-12-26T10:00:00Z")) === "2026-W52",
+  istWeekKey(new Date("2026-12-26T10:00:00Z")));
+check("hackathon week key Sunday 23:59 IST still old week",
+  istWeekKey(new Date("2026-12-27T18:29:00Z")) === "2026-W52");
+check("hackathon week key Monday 00:01 IST new week",
+  istWeekKey(new Date("2026-12-27T18:31:00Z")) === "2026-W53");
+check("hackathon week key new year Monday IST",
+  istWeekKey(new Date("2027-01-03T19:00:00Z")) === "2027-W01");
+const wkA = weeklyQuestions(SUBJECTS, "2026-W52");
+const wkB = weeklyQuestions(SUBJECTS, "2026-W52");
+check("weekly hackathon deterministic per week",
+  JSON.stringify(wkA.map((q) => q.key)) === JSON.stringify(wkB.map((q) => q.key)));
+check("weekly hackathon 20 questions, 2 per subject", wkA.length === 20 &&
+  SUBJECTS.every((s: any) => wkA.filter((q) => q.subjectId === s.id).length === 2));
+check("weekly hackathon set changes next week",
+  JSON.stringify(wkA.map((q) => q.key)) !==
+  JSON.stringify(weeklyQuestions(SUBJECTS, "2026-W53").map((q) => q.key)));
+check("weekly scoring: 20 correct fast = 1000", scoreWeekly(20, 0).score === 1000);
+check("weekly scoring: 10 correct half time = 400+100 speed",
+  scoreWeekly(10, 900).score === 500 && scoreWeekly(10, 900).speedBonus === 100);
+check("weekly scoring: speed bonus needs half correct", scoreWeekly(9, 0).speedBonus === 0);
+check("weekly scoring: time-up gets no speed bonus",
+  scoreWeekly(20, 1800, true).score === 800 && scoreWeekly(20, 1800, true).speedBonus === 0);
+check("hackathon XP tiers", xpForHackathonScore(800) === 200 && xpForHackathonScore(799) === 150 &&
+  xpForHackathonScore(600) === 150 && xpForHackathonScore(400) === 100 && xpForHackathonScore(399) === 50);
+
+// Pro challenges: 12 challenges, points sum 1000, checkers verified
+check("pro hackathon 12 challenges, points sum 1000",
+  PRO_CHALLENGES.length === 12 && PRO_CHALLENGES.reduce((a, c) => a + c.points, 0) === 1000);
+const PRO_CORRECT: Record<string, any> = {
+  "pro-ds-stack": "stack = []\nstack.append(15)\nstack.append(25)\nstack.append(35)\nstack.pop()\nitem = stack.pop()\nprint(item)",
+  "pro-ds-queue": "queue = []\nqueue.append(11)\nqueue.append(22)\nqueue.append(33)\nqueue.pop(0)\nitem = queue.pop(0)\nprint(item)",
+  "pro-sql-select": "SELECT name, marks FROM students WHERE marks >= 75 ORDER BY marks DESC;",
+  "pro-sql-insert": "INSERT INTO courses VALUES (101, 'DBMS', 4);",
+  "pro-os-rr": "6.67",
+  "pro-os-lru": "10",
+  "pro-digital-kmap": "A'B' + BC' + AC",
+  "pro-digital-8051": "53",
+  "pro-la-inverse": "0.8",
+  "pro-debug-binary": 0,
+  "pro-scenario-dbms": 2,
+  "pro-scenario-os": 1,
+};
+const PRO_WRONG: Record<string, any> = {
+  "pro-ds-stack": "stack = []\nstack.append(1)\nstack.append(2)\nstack.append(3)\nstack.pop()\nitem = stack.pop()\nprint(item)",
+  "pro-ds-queue": "queue = []\nqueue.append(1)\nqueue.append(2)\nqueue.append(3)\nqueue.pop(0)\nitem = queue.pop(0)\nprint(item)",
+  "pro-sql-select": "SELECT name, marks FROM students WHERE marks > 75 ORDER BY marks DESC;",
+  "pro-sql-insert": "INSERT INTO courses VALUES (101, 'DBMS', 3);",
+  "pro-os-rr": "5",
+  "pro-os-lru": "9",
+  "pro-digital-kmap": "A'B' + BC'",
+  "pro-digital-8051": "35",
+  "pro-la-inverse": "0.25",
+  "pro-debug-binary": 1,
+  "pro-scenario-dbms": 0,
+  "pro-scenario-os": 0,
+};
+check("pro checkers: correct solution passes every challenge",
+  PRO_CHALLENGES.every((c) => proAnswerCorrect(c, PRO_CORRECT[c.id])),
+  PRO_CHALLENGES.filter((c) => !proAnswerCorrect(c, PRO_CORRECT[c.id])).map((c) => c.id).join(","));
+check("pro checkers: wrong values fail every challenge",
+  PRO_CHALLENGES.every((c) => !proAnswerCorrect(c, PRO_WRONG[c.id])),
+  PRO_CHALLENGES.filter((c) => proAnswerCorrect(c, PRO_WRONG[c.id])).map((c) => c.id).join(","));
+check("pro checkers: starter/comment-only fails code+SQL challenges",
+  PRO_CHALLENGES.filter((c) => c.kind === "code" || c.kind === "sql")
+    .every((c) => checkProChallenge(c, c.starter || "").passed === false &&
+      checkProChallenge(c, "// " + String(PRO_CORRECT[c.id]).replace(/\n/g, "\n// ")).passed === false));
+check("pro kmap accepts other minimal cover + any term order",
+  proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-digital-kmap")!, "AB+B'C+A'C'"));
+check("pro numeric accepts fraction answer",
+  proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-la-inverse")!, "4/5"));
+check("pro mcq check does not reveal correctness",
+  checkProChallenge(PRO_CHALLENGES.find((c) => c.id === "pro-debug-binary")!, 0).passed === null);
+
+// Hackathon API: auth required
+res = await req("/api/hackathon/status");
+check("hackathon status needs login", res.status === 401);
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } });
+check("hackathon start needs login", res.status === 401);
+res = await req("/api/hackathon/leaderboard?mode=weekly");
+check("hackathon leaderboard needs login", res.status === 401);
+
+res = await req("/api/auth/register", { body: { name: "Hack One", email: "hack1@example.com", password: "password123", paceHours: 2 } });
+const cookieH1 = cookieOf(res);
+res = await req("/api/auth/register", { body: { name: "Hack Two", email: "hack2@example.com", password: "password123", paceHours: 2 } });
+const cookieH2 = cookieOf(res);
+const thisWeek = istWeekKey();
+const weeklyAnswers = weeklyQuestions(SUBJECTS, thisWeek).map((q) => q.answer);
+
+res = await req("/api/hackathon/status", {}, cookieH1);
+const hackStatus = await res.json();
+check("hackathon status fresh user", hackStatus.weekKey === thisWeek &&
+  hackStatus.weekly.scoredDone === false && hackStatus.pro.scoredDone === false);
+
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieH1);
+const weeklyStart = await res.json();
+check("weekly start scored, 20 questions, 30 min, answers stripped",
+  weeklyStart.scored === true && weeklyStart.questions.length === 20 &&
+  weeklyStart.durationSec === 1800 &&
+  weeklyStart.questions.every((q: any) => q.answer === undefined && q.explain === undefined && q.subjectName),
+  JSON.stringify(weeklyStart).slice(0, 200));
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieH1);
+const weeklyResume = await res.json();
+check("weekly start again resumes same attempt",
+  weeklyResume.attemptId === weeklyStart.attemptId && weeklyResume.resumed === true);
+
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: weeklyStart.attemptId, answers: weeklyAnswers } }, cookieH1);
+const weeklyResult = await res.json();
+check("weekly submit all correct scores 800+speed, XP 200",
+  weeklyResult.correct === 20 && weeklyResult.score >= 990 && weeklyResult.xpAwarded === 200 &&
+  weeklyResult.breakdown.answerPoints === 800 && weeklyResult.results[0].explain,
+  JSON.stringify({ score: weeklyResult.score, xp: weeklyResult.xpAwarded }));
+check("weekly result state has hackathon summary",
+  weeklyResult.hackathon?.weeklyDoneThisWeek === true && weeklyResult.hackathon?.weeklyBest >= 990);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: weeklyStart.attemptId, answers: weeklyAnswers } }, cookieH1);
+const weeklyResubmit = await res.json();
+check("weekly resubmit idempotent, no double XP",
+  weeklyResubmit.alreadySubmitted === true && weeklyResubmit.xpAwarded === 0 &&
+  weeklyResubmit.xp === weeklyResult.xp && weeklyResubmit.score === weeklyResult.score);
+
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieH1);
+const weeklyPractice = await res.json();
+check("weekly second start is practice", weeklyPractice.scored === false && weeklyPractice.practice === true);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: weeklyPractice.attemptId, answers: weeklyAnswers.map((a) => (a + 1) % 4) } }, cookieH1);
+const practiceResult = await res.json();
+check("weekly practice submit: no XP, scored result untouched",
+  practiceResult.xpAwarded === 0 && practiceResult.score === 0 && practiceResult.xp === weeklyResult.xp);
+
+// Second user: half correct, leaderboard ordering + own rank
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieH2);
+const weeklyStart2 = await res.json();
+const halfAnswers = weeklyAnswers.map((a, i) => i < 10 ? a : (a + 1) % 4);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: weeklyStart2.attemptId, answers: halfAnswers } }, cookieH2);
+const weeklyResult2 = await res.json();
+check("weekly half correct: 400 + speed bonus, XP tier 150",
+  weeklyResult2.correct === 10 && weeklyResult2.score >= 590 && weeklyResult2.score <= 600 &&
+  weeklyResult2.xpAwarded === 150, JSON.stringify(weeklyResult2.score));
+res = await req("/api/hackathon/leaderboard?mode=weekly", {}, cookieH2);
+const lbWeekly = await res.json();
+check("weekly leaderboard ordering + own rank",
+  lbWeekly.week.top[0].name === "Hack One" && lbWeekly.week.own.rank === 2 &&
+  lbWeekly.week.own.score === weeklyResult2.score &&
+  lbWeekly.allTime.own.rank === 2 && /All-time best/.test(lbWeekly.allTime.label),
+  JSON.stringify(lbWeekly.week));
+check("weekly leaderboard has no emails",
+  !JSON.stringify(lbWeekly).includes("@example.com"));
+
+// Time-up submit: backdate attempt past deadline + grace
+res = await req("/api/auth/register", { body: { name: "Hack Three", email: "hack3@example.com", password: "password123", paceHours: 2 } });
+const cookieH3 = cookieOf(res);
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieH3);
+const lateStart = await res.json();
+await db.query(
+  `UPDATE hackathon_attempts SET started_at = now() - interval '31 minutes',
+   deadline_at = now() - interval '1 minute' WHERE id = $1`, [lateStart.attemptId]);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: lateStart.attemptId, answers: weeklyAnswers } }, cookieH3);
+const lateResult = await res.json();
+check("weekly late submit scored as time-up, no speed bonus",
+  lateResult.timeUp === true && lateResult.score === 800 &&
+  lateResult.breakdown.speedBonus === 0 && lateResult.elapsedSec === 1800,
+  JSON.stringify({ score: lateResult.score, timeUp: lateResult.timeUp }));
+
+// Pro API flow
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 30 } }, cookieH2);
+check("pro invalid duration rejected", res.status === 400);
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 45 } }, cookieH1);
+const proStart = await res.json();
+check("pro start scored, 12 challenges, answers/expected/hints stripped",
+  proStart.scored === true && proStart.durationSec === 2700 && proStart.challenges.length === 12 &&
+  proStart.challenges.reduce((a: number, c: any) => a + c.points, 0) === 1000 &&
+  proStart.challenges.every((c: any) => c.answer === undefined && c.explain === undefined &&
+    c.expected === undefined && c.hint === undefined),
+  JSON.stringify(proStart).slice(0, 200));
+res = await req("/api/hackathon/pro/check",
+  { body: { attemptId: proStart.attemptId, challengeId: "pro-ds-stack", answer: PRO_CORRECT["pro-ds-stack"] } }, cookieH1);
+const proCheck = await res.json();
+check("pro check correct code passes with checks left",
+  proCheck.passed === true && proCheck.checksLeft === 4 && proCheck.output === "25",
+  JSON.stringify(proCheck));
+res = await req("/api/hackathon/pro/hint",
+  { body: { attemptId: proStart.attemptId, challengeId: "pro-os-rr" } }, cookieH1);
+const proHint = await res.json();
+check("pro hint given with cost", !!proHint.hint && proHint.hintCost === 10 && proHint.alreadyUsed === false);
+res = await req("/api/hackathon/pro/hint",
+  { body: { attemptId: proStart.attemptId, challengeId: "pro-os-rr" } }, cookieH1);
+check("pro hint second time already used (no double cost)", (await res.json()).alreadyUsed === true);
+for (let i = 0; i < 5; i++)
+  await req("/api/hackathon/pro/check",
+    { body: { attemptId: proStart.attemptId, challengeId: "pro-os-lru", answer: "9" } }, cookieH1);
+res = await req("/api/hackathon/pro/check",
+  { body: { attemptId: proStart.attemptId, challengeId: "pro-os-lru", answer: "10" } }, cookieH1);
+check("pro check limit enforced (6th check rejected)", res.status === 429);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: proStart.attemptId, answers: PRO_CHALLENGES.map((c) => PRO_CORRECT[c.id]) } }, cookieH1);
+const proResult = await res.json();
+check("pro submit all correct with 1 hint = 990, XP 200",
+  proResult.correct === 12 && proResult.score === 990 && proResult.xpAwarded === 200 &&
+  proResult.breakdown.hintCostTotal === 10 && proResult.results[0].expected === "25",
+  JSON.stringify({ score: proResult.score, correct: proResult.correct }));
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 120 } }, cookieH1);
+const proPractice = await res.json();
+check("pro second start is practice", proPractice.practice === true && proPractice.durationSec === 7200);
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: proPractice.attemptId, answers: PRO_CHALLENGES.map((c) => PRO_CORRECT[c.id]) } }, cookieH1);
+const proPracticeResult = await res.json();
+check("pro practice submit: no XP, leaderboard score unchanged",
+  proPracticeResult.xpAwarded === 0 && proPracticeResult.xp === proResult.xp);
+res = await req("/api/hackathon/leaderboard?mode=pro", {}, cookieH1);
+const lbPro = await res.json();
+check("pro leaderboard own rank 1 with scored 990 (practice excluded)",
+  lbPro.week.own.rank === 1 && lbPro.week.own.score === 990 && lbPro.allTime.own.score === 990,
+  JSON.stringify(lbPro.week));
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: proStart.attemptId, answers: [] } }, cookieH2);
+check("hackathon attempt isolation: other user cannot submit", res.status === 404);
+check("client hackathon UI: menu, route, rules, timer, practice label",
+  clientJs.includes("🏆 Hackathons") && clientJs.includes("#/hackathon") &&
+  clientJs.includes('parts[0] === "hackathon"') && clientJs.includes("hackathonView") &&
+  clientJs.includes("One scored try every week") &&
+  clientJs.includes("Auto-submit when time finishes") &&
+  clientJs.includes("Practice Try — not scored") &&
+  clientJs.includes("/api/hackathon/start") && clientJs.includes("/api/hackathon/leaderboard") &&
+  clientJs.includes("First Hackathon") && clientJs.includes("Pro Hacker"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -9,6 +9,10 @@ import { buildSubjectNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 import { checkCodingChallenge } from "./code-check";
+import { istWeekKey, weeklyQuestions, scoreWeekly, xpForHackathonScore,
+  PRO_CHALLENGES, publicProChallenges, checkProChallenge, proAnswerCorrect,
+  WEEKLY_DURATION_SEC, PRO_DURATIONS_MIN, HINT_COST, PRO_CHECK_LIMIT,
+  DEADLINE_GRACE_SEC } from "./hackathon";
 import { DSA_EXAMPLES } from "./dsa-examples";
 import { MATHS_PRACTICE } from "./maths-practice";
 import { brevoConfig, newEmailCode, sendVerificationEmail, newTotpSecret, verifyTotp,
@@ -181,6 +185,23 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     await db.query("INSERT INTO activity_days (user_id, day) VALUES ($1,$2) ON CONFLICT DO NOTHING", [userId, today()]);
   }
 
+  // Hackathon summary for badges/home: scored attempts only, practice excluded.
+  async function hackathonSummary(userId: number) {
+    const { rows } = await db.query(
+      `SELECT mode, week_key, score FROM hackathon_attempts
+       WHERE user_id = $1 AND scored = 1 AND submitted_at IS NOT NULL`, [userId]);
+    const weekKey = istWeekKey();
+    const best = (mode: string) => rows.filter((r: any) => r.mode === mode)
+      .reduce((m: number, r: any) => Math.max(m, r.score || 0), 0);
+    const doneThisWeek = (mode: string) =>
+      rows.some((r: any) => r.mode === mode && r.week_key === weekKey);
+    return {
+      weekKey, scoredCount: rows.length,
+      weeklyBest: best("weekly"), proBest: best("pro"),
+      weeklyDoneThisWeek: doneThisWeek("weekly"), proDoneThisWeek: doneThisWeek("pro"),
+    };
+  }
+
   async function stateFor(user: any) {
     const progress = await db.query("SELECT lesson_id, done FROM lesson_progress WHERE user_id = $1", [user.id]);
     const quizzes = await db.query("SELECT subject_id, best_score, total, attempts FROM quiz_results WHERE user_id = $1", [user.id]);
@@ -213,6 +234,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       kwl: Object.fromEntries(kwlRows.rows
         .filter((r:any)=>SUBJECTS.some((s:any)=>s.id===r.subject_id))
         .map((r:any)=>[r.subject_id,{know:r.know||"",want:r.want||"",learned:r.learned||""}])),
+      hackathon: await hackathonSummary(user.id).catch(() => null),
     };
   }
 
@@ -730,6 +752,277 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const { checks, passed, output } = checkCodingChallenge(ch, String(code || ""));
       if (passed) { await awardXp(user.id,`code:${ch.id}`,40); await markActivity(user.id); }
       return json({ok:true,passed,checks,expected:ch.expected,output,hint:passed?"Great! +40 XP (once per challenge).":"Not yet. Steps and output are both checked — wrong values will not pass, and comments do not count. Fix the ❌ lines and check again. Hint: "+ch.hint,...(await stateFor(user))});
+    }
+
+    // ---- Hackathons (Weekly + Pro) ----
+    // One scored attempt per user per mode per ISO week (Asia/Kolkata).
+    // After the scored attempt is submitted, new starts are practice only:
+    // no score/XP/leaderboard change. Late submit (after deadline + 60s
+    // grace) is scored as time-up with the answers received; Weekly speed
+    // bonus is 0 for time-up. Answers/expected values are never sent to the
+    // client before final submit.
+    const hackAttemptView = (row: any) => ({
+      attemptId: row.id, mode: row.mode, weekKey: row.week_key,
+      scored: !!row.scored, practice: !row.scored,
+      durationSec: row.duration_sec,
+      startedAt: new Date(row.started_at).toISOString(),
+      deadlineAt: new Date(row.deadline_at).toISOString(),
+      serverNow: new Date().toISOString(),
+    });
+    const hackStartPayload = (row: any, resumed = false) => ({
+      ok: true, ...hackAttemptView(row), resumed,
+      ...(row.mode === "weekly"
+        ? { questions: weeklyQuestions(SUBJECTS, row.week_key)
+            .map(({ answer, explain, ...q }) => q) }
+        : { challenges: publicProChallenges(), hintCost: HINT_COST, checkLimit: PRO_CHECK_LIMIT }),
+    });
+    const getHackAttempt = async (attemptId: any) => {
+      const id = Number(attemptId);
+      if (!Number.isInteger(id) || id <= 0) return null;
+      const { rows } = await db.query(
+        "SELECT * FROM hackathon_attempts WHERE id = $1 AND user_id = $2", [id, user.id]);
+      return rows[0] || null;
+    };
+    const hackTimeUp = (row: any) =>
+      Date.now() > new Date(row.deadline_at).getTime() + DEADLINE_GRACE_SEC * 1000;
+    const parseJson = (text: any, fallback: any) => {
+      try { return JSON.parse(text || ""); } catch { return fallback; }
+    };
+
+    if (path === "/api/hackathon/status" && req.method === "GET") {
+      const weekKey = istWeekKey();
+      const modeStatus = async (mode: string) => {
+        const { rows } = await db.query(
+          `SELECT * FROM hackathon_attempts
+           WHERE user_id = $1 AND mode = $2 AND week_key = $3 AND scored = 1`, [user.id, mode, weekKey]);
+        const row = rows[0];
+        const best = await db.query(
+          `SELECT COALESCE(MAX(score),0)::int AS best FROM hackathon_attempts
+           WHERE user_id = $1 AND mode = $2 AND scored = 1 AND submitted_at IS NOT NULL`, [user.id, mode]);
+        return {
+          bestScore: best.rows[0].best,
+          scoredDone: !!(row && row.submitted_at),
+          score: row?.submitted_at ? row.score : null,
+          correct: row?.submitted_at ? row.correct_count : null,
+          inProgress: row && !row.submitted_at ? hackAttemptView(row) : null,
+        };
+      };
+      return json({ ok: true, weekKey, resetRule: "New hackathon every Monday 00:00 IST.",
+        weekly: await modeStatus("weekly"), pro: await modeStatus("pro"),
+        hintCost: HINT_COST, checkLimit: PRO_CHECK_LIMIT });
+    }
+
+    if (path === "/api/hackathon/start" && req.method === "POST") {
+      const { mode, durationMin } = await body();
+      if (mode !== "weekly" && mode !== "pro") return err("Choose Weekly or Pro hackathon.");
+      let durationSec = WEEKLY_DURATION_SEC;
+      if (mode === "pro") {
+        if (!PRO_DURATIONS_MIN.includes(Number(durationMin)))
+          return err("Choose Pro duration: 45 minutes, 2 hours, or 4 hours.");
+        durationSec = Number(durationMin) * 60;
+      }
+      const weekKey = istWeekKey();
+      const insertAttempt = async (scored: number) => {
+        const now = new Date();
+        const { rows } = await db.query(
+          `INSERT INTO hackathon_attempts (user_id, mode, week_key, scored, duration_sec, started_at, deadline_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+          [user.id, mode, weekKey, scored, durationSec,
+           now.toISOString(), new Date(now.getTime() + durationSec * 1000).toISOString()]);
+        return rows[0];
+      };
+      const scoredRow = async () => (await db.query(
+        `SELECT * FROM hackathon_attempts
+         WHERE user_id = $1 AND mode = $2 AND week_key = $3 AND scored = 1`,
+        [user.id, mode, weekKey])).rows[0];
+      let existing = await scoredRow();
+      if (existing && !existing.submitted_at)
+        return json(hackStartPayload(existing, true)); // resume, timer keeps running
+      if (existing && existing.submitted_at)
+        return json(hackStartPayload(await insertAttempt(0))); // practice try
+      try {
+        return json(hackStartPayload(await insertAttempt(1)));
+      } catch (e: any) {
+        // Unique index race: another start created the scored attempt first.
+        existing = await scoredRow();
+        if (existing && !existing.submitted_at) return json(hackStartPayload(existing, true));
+        if (existing) return json(hackStartPayload(await insertAttempt(0)));
+        throw e;
+      }
+    }
+
+    if (path === "/api/hackathon/pro/check" && req.method === "POST") {
+      const { attemptId, challengeId, answer } = await body();
+      const row = await getHackAttempt(attemptId);
+      if (!row || row.mode !== "pro") return err("Pro hackathon attempt not found.", 404);
+      const ch = PRO_CHALLENGES.find((c) => c.id === challengeId);
+      if (!ch) return err("Challenge not found.", 404);
+      if (row.submitted_at) return err("This attempt is already submitted.", 409);
+      if (hackTimeUp(row)) return err("Time up. Please submit your hackathon now.", 400);
+      if (typeof answer === "string" && answer.length > 5000)
+        return err("Answer is too long. Please shorten your code.", 400);
+      const checksUsed = parseJson(row.checks, {});
+      const used = Number(checksUsed[ch.id] || 0);
+      if (used >= PRO_CHECK_LIMIT)
+        return json({ ok: false, checksLeft: 0,
+          error: `Check limit finished for this challenge (${PRO_CHECK_LIMIT} checks). Final submit still works.` }, 429);
+      checksUsed[ch.id] = used + 1;
+      await db.query("UPDATE hackathon_attempts SET checks = $1 WHERE id = $2",
+        [JSON.stringify(checksUsed), row.id]);
+      const result = checkProChallenge(ch, answer);
+      return json({ ok: true, challengeId: ch.id, ...result,
+        checksUsed: used + 1, checksLeft: PRO_CHECK_LIMIT - used - 1,
+        note: "Steps and values are checked. Code is not run on a real server. Expected answer is shown after final submit." });
+    }
+
+    if (path === "/api/hackathon/pro/hint" && req.method === "POST") {
+      const { attemptId, challengeId } = await body();
+      const row = await getHackAttempt(attemptId);
+      if (!row || row.mode !== "pro") return err("Pro hackathon attempt not found.", 404);
+      const ch = PRO_CHALLENGES.find((c) => c.id === challengeId);
+      if (!ch) return err("Challenge not found.", 404);
+      if (row.submitted_at) return err("This attempt is already submitted.", 409);
+      if (hackTimeUp(row)) return err("Time up. Please submit your hackathon now.", 400);
+      const hints: string[] = parseJson(row.hints, []);
+      const alreadyUsed = hints.includes(ch.id);
+      if (!alreadyUsed) {
+        hints.push(ch.id);
+        await db.query("UPDATE hackathon_attempts SET hints = $1 WHERE id = $2",
+          [JSON.stringify(hints), row.id]);
+      }
+      return json({ ok: true, challengeId: ch.id, hint: ch.hint,
+        hintCost: HINT_COST, hintsUsed: hints, alreadyUsed });
+    }
+
+    if (path === "/api/hackathon/submit" && req.method === "POST") {
+      const { attemptId, answers } = await body();
+      const row = await getHackAttempt(attemptId);
+      if (!row) return err("Hackathon attempt not found.", 404);
+      const cleanAnswers = (raw: any) => {
+        const list = Array.isArray(raw) ? raw : [];
+        if (row.mode === "weekly")
+          return list.slice(0, 20).map((a: any) =>
+            Number.isInteger(Number(a)) && Number(a) >= 0 && Number(a) <= 3 && a !== null ? Number(a) : null);
+        return PRO_CHALLENGES.map((_, i) => {
+          const a = list[i];
+          if (typeof a === "string") return a.slice(0, 5000);
+          if (Number.isInteger(Number(a)) && a !== null && a !== undefined) return Number(a);
+          return "";
+        });
+      };
+      const computeResult = (list: any[], elapsedSec: number, timeUp: boolean) => {
+        if (row.mode === "weekly") {
+          const questions = weeklyQuestions(SUBJECTS, row.week_key);
+          let correct = 0;
+          const results = questions.map((q, i) => {
+            const ok = list[i] === q.answer;
+            if (ok) correct++;
+            return { correct: ok, choice: list[i] ?? null, answer: q.answer,
+              explain: q.explain, subjectName: q.subjectName, source: q.source,
+              q: q.q, options: q.options };
+          });
+          const scored = scoreWeekly(correct, elapsedSec, timeUp);
+          return { correct, total: questions.length, score: scored.score,
+            breakdown: { answerPoints: scored.answerPoints, speedBonus: scored.speedBonus },
+            results };
+        }
+        const hints: string[] = parseJson(row.hints, []);
+        let correct = 0, challengePoints = 0, hintCostTotal = 0, score = 0;
+        const results = PRO_CHALLENGES.map((ch, i) => {
+          const ok = proAnswerCorrect(ch, list[i]);
+          const hintUsed = hints.includes(ch.id);
+          const earned = ok ? Math.max(0, ch.points - (hintUsed ? HINT_COST : 0)) : 0;
+          if (ok) { correct++; challengePoints += ch.points; }
+          if (ok && hintUsed) hintCostTotal += HINT_COST;
+          score += earned;
+          return { challengeId: ch.id, title: ch.title, subjectName: ch.subjectName,
+            points: ch.points, earned, correct: ok, hintUsed,
+            yourAnswer: ch.kind === "mcq"
+              ? (ch.options?.[Number(list[i])] ?? "No option selected")
+              : String(list[i] ?? "").slice(0, 500),
+            expected: ch.expected, explain: ch.explain };
+        });
+        return { correct, total: PRO_CHALLENGES.length, score,
+          breakdown: { challengePoints, hintCostTotal }, results };
+      };
+      if (row.submitted_at) {
+        // Idempotent: same stored result, no second XP award.
+        const stored = computeResult(cleanAnswers(parseJson(row.answers, [])),
+          row.elapsed_sec || 0, !!row.time_up);
+        return json({ ok: true, alreadySubmitted: true, ...hackAttemptView(row),
+          score: row.score, maxScore: 1000, correct: row.correct_count,
+          total: stored.total, elapsedSec: row.elapsed_sec, timeUp: !!row.time_up,
+          xpAwarded: 0, breakdown: stored.breakdown, results: stored.results,
+          ...(await stateFor(user)) });
+      }
+      const list = cleanAnswers(answers);
+      const timeUp = hackTimeUp(row);
+      const elapsedSec = timeUp ? row.duration_sec
+        : Math.min(row.duration_sec,
+            Math.max(0, Math.round((Date.now() - new Date(row.started_at).getTime()) / 1000)));
+      const result = computeResult(list, elapsedSec, timeUp);
+      const updated = await db.query(
+        `UPDATE hackathon_attempts
+         SET submitted_at = now(), score = $1, correct_count = $2,
+             elapsed_sec = $3, time_up = $4, answers = $5
+         WHERE id = $6 AND submitted_at IS NULL RETURNING id`,
+        [result.score, result.correct, elapsedSec, timeUp ? 1 : 0,
+         JSON.stringify(list), row.id]);
+      if (!updated.rows.length) {
+        const fresh = await getHackAttempt(row.id);
+        const stored = computeResult(cleanAnswers(parseJson(fresh.answers, [])),
+          fresh.elapsed_sec || 0, !!fresh.time_up);
+        return json({ ok: true, alreadySubmitted: true, ...hackAttemptView(fresh),
+          score: fresh.score, maxScore: 1000, correct: fresh.correct_count,
+          total: stored.total, elapsedSec: fresh.elapsed_sec, timeUp: !!fresh.time_up,
+          xpAwarded: 0, breakdown: stored.breakdown, results: stored.results,
+          ...(await stateFor(user)) });
+      }
+      let xpAwarded = 0;
+      if (row.scored) {
+        xpAwarded = xpForHackathonScore(result.score);
+        await awardXp(user.id, `hackathon:${row.mode}:${row.week_key}`, xpAwarded);
+      }
+      await markActivity(user.id);
+      return json({ ok: true, ...hackAttemptView(row),
+        score: result.score, maxScore: 1000, correct: result.correct,
+        total: result.total, elapsedSec, timeUp, xpAwarded,
+        breakdown: result.breakdown, results: result.results,
+        ...(await stateFor(user)) });
+    }
+
+    if (path === "/api/hackathon/leaderboard" && req.method === "GET") {
+      const mode = url.searchParams.get("mode") || "weekly";
+      if (mode !== "weekly" && mode !== "pro") return err("Choose Weekly or Pro leaderboard.");
+      const weekKey = istWeekKey();
+      const rankRows = (rows: any[]) => {
+        const sorted = [...rows].sort((a, b) =>
+          b.score - a.score || a.elapsed_sec - b.elapsed_sec ||
+          new Date(a.submitted_at || 0).getTime() - new Date(b.submitted_at || 0).getTime());
+        const ownIndex = sorted.findIndex((r) => r.user_id === user.id);
+        return {
+          top: sorted.slice(0, 20).map((r, i) => ({
+            rank: i + 1, name: r.name, score: r.score,
+            elapsedSec: r.elapsed_sec, weekKey: r.week_key, isYou: r.user_id === user.id })),
+          own: ownIndex >= 0 ? { rank: ownIndex + 1, score: sorted[ownIndex].score,
+            elapsedSec: sorted[ownIndex].elapsed_sec, totalPlayers: sorted.length } : null,
+        };
+      };
+      const week = await db.query(
+        `SELECT a.user_id, u.name, a.score, a.elapsed_sec, a.week_key, a.submitted_at
+         FROM hackathon_attempts a JOIN users u ON u.id = a.user_id
+         WHERE a.mode = $1 AND a.week_key = $2 AND a.scored = 1 AND a.submitted_at IS NOT NULL`,
+        [mode, weekKey]);
+      const allTime = await db.query(
+        `SELECT DISTINCT ON (a.user_id) a.user_id, u.name, a.score, a.elapsed_sec, a.week_key, a.submitted_at
+         FROM hackathon_attempts a JOIN users u ON u.id = a.user_id
+         WHERE a.mode = $1 AND a.scored = 1 AND a.submitted_at IS NOT NULL
+         ORDER BY a.user_id, a.score DESC, a.elapsed_sec ASC, a.submitted_at ASC`,
+        [mode]);
+      return json({ ok: true, mode, weekKey,
+        week: rankRows(week.rows),
+        allTime: { label: "All-time best score (best single week per student)",
+          ...rankRows(allTime.rows) } });
     }
     return err("Not found.", 404);
   };
