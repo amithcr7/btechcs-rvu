@@ -121,8 +121,8 @@ export const PRO_CHALLENGES: ProChallenge[] = [
   {
     id: "pro-ds-stack", subjectId: "data-structures", subjectName: "Data Structures",
     title: "Stack of plates", points: 100, kind: "code",
-    task: "Write code: create a stack, push 15, push 25, push 35. Then pop two items and print the second popped item. Any language style is ok (Python/C/Java words).",
-    starter: "stack = []\n# push 15, 25, 35\n# pop, pop, print second popped item",
+    task: "Write your program from scratch. Create a stack, push 15, push 25, push 35. Then pop two items and print the second popped item. Any language style is ok (Python/C/Java words). Editor is blank on purpose.",
+    starter: "",
     hint: "Stack is LIFO. Push order 15, 25, 35 means 35 is on top. First pop removes 35, second pop removes the next top item.",
     explain: "Push 15, 25, 35. Top is 35. Pop removes 35, next pop removes 25, so printed output is 25.",
     expected: "25",
@@ -130,8 +130,8 @@ export const PRO_CHALLENGES: ProChallenge[] = [
   {
     id: "pro-ds-queue", subjectId: "data-structures", subjectName: "Data Structures",
     title: "Token queue", points: 90, kind: "code",
-    task: "Write code: create a queue, enqueue 11, enqueue 22, enqueue 33. Then dequeue two items and print the second dequeued item. Any language style is ok.",
-    starter: "queue = []\n# enqueue 11, 22, 33\n# dequeue, dequeue, print second dequeued item",
+    task: "Write your program from scratch. Create a queue, enqueue 11, enqueue 22, enqueue 33. Then dequeue two items and print the second dequeued item. Any language style is ok. Editor is blank on purpose.",
+    starter: "",
     hint: "Queue is FIFO, like a token line. First dequeue removes the front item 11, second dequeue removes the next front item.",
     explain: "Enqueue 11, 22, 33. Front is 11. Dequeue removes 11, next dequeue removes 22, so printed output is 22.",
     expected: "22",
@@ -139,8 +139,8 @@ export const PRO_CHALLENGES: ProChallenge[] = [
   {
     id: "pro-sql-select", subjectId: "dbms", subjectName: "Database Management Systems",
     title: "Top students list", points: 90, kind: "sql",
-    task: "Table students(id, name, marks, course_id). Write SQL: select name and marks of students with marks 75 or more, highest marks first.",
-    starter: "SELECT ... FROM students WHERE ... ORDER BY ...;",
+    task: "Table students(id, name, marks, course_id). Write your SQL from scratch: select name and marks of students with marks 75 or more, highest marks first. Editor is blank on purpose.",
+    starter: "",
     hint: "75 or more means marks >= 75 (not > 75). Highest first means ORDER BY marks DESC.",
     explain: "SELECT name, marks FROM students WHERE marks >= 75 ORDER BY marks DESC; — >= includes 75, DESC puts highest marks first.",
     expected: "Students with marks >= 75, highest first",
@@ -148,8 +148,8 @@ export const PRO_CHALLENGES: ProChallenge[] = [
   {
     id: "pro-sql-insert", subjectId: "dbms", subjectName: "Database Management Systems",
     title: "Add a course", points: 90, kind: "sql",
-    task: "Table courses(id, title, credits). Write SQL: insert one row with id 101, title 'DBMS', credits 4.",
-    starter: "INSERT INTO courses VALUES (...);",
+    task: "Table courses(id, title, credits). Write your SQL from scratch: insert one row with id 101, title 'DBMS', credits 4. Editor is blank on purpose.",
+    starter: "",
     hint: "Values must be in column order: id, title, credits. Text goes in single quotes: 'DBMS'.",
     explain: "INSERT INTO courses VALUES (101, 'DBMS', 4); — number, quoted text, number, in table column order.",
     expected: "1 row inserted: (101, 'DBMS', 4)",
@@ -254,8 +254,45 @@ export interface ProCheckResult {
 const lower = (s: string) => s.toLowerCase();
 const has = (text: string, re: RegExp) => re.test(text);
 
+// Pro code editor starts blank: students write the full program from scratch,
+// with their own variable names. The simulator already accepts any container
+// name and Python/Java style calls; this normalizes C array style
+// (plates[++top] = 15; removed = plates[top--]; / line[front++];) into the
+// same push/pop operations so a correct from-scratch C program also passes.
+// Values and order are still simulated exactly — wrong values still fail.
+function normalizeArrayStyle(code: string, kind: "stack" | "queue"): string {
+  // Container name used for array-style pushes, for standalone top--/front++.
+  const pushMatch = code.match(/([a-zA-Z_]\w*)\s*\[\s*(?:\+\+|--)?\s*[a-zA-Z_]\w*\s*(?:\+\+|--)?\s*\]\s*=/);
+  const container = pushMatch ? pushMatch[1] : kind;
+  let out = code;
+  if (kind === "stack") {
+    // removed = plates[top]; top--;  ->  removed = plates.pop();
+    out = out.replace(/([a-zA-Z_]\w*)\s*=\s*([a-zA-Z_]\w*)\s*\[\s*[a-zA-Z_]\w*\s*\]\s*;\s*(?:[a-zA-Z_]\w*\s*--|--\s*[a-zA-Z_]\w*)\s*;/g,
+      "$1 = $2.pop();");
+    // plates[top--] / plates[--top]  ->  plates.pop()
+    out = out.replace(/([a-zA-Z_]\w*)\s*\[\s*(?:[a-zA-Z_]\w*\s*--|\--\s*[a-zA-Z_]\w*)\s*\]/g, "$1.pop()");
+    // standalone top--; / --top;  ->  container.pop();
+    out = out.replace(/(^|[;\n{}])\s*(?:top\s*--|\--\s*top)\s*;/gi, `$1 ${container}.pop();`);
+  } else {
+    // served = line[front]; front++;  ->  served = line.popleft();
+    // (only front/head/start increments dequeue; line[++rear] = x is a push)
+    out = out.replace(/([a-zA-Z_]\w*)\s*=\s*([a-zA-Z_]\w*)\s*\[\s*(?:front|head|start)\s*\]\s*;\s*(?:(?:front|head|start)\s*\+\+|\+\+\s*(?:front|head|start))\s*;/gi,
+      "$1 = $2.popleft();");
+    // line[front++] / line[++front]  ->  line.popleft()
+    out = out.replace(/([a-zA-Z_]\w*)\s*\[\s*(?:(?:front|head|start)\s*\+\+|\+\+\s*(?:front|head|start))\s*\]/gi, "$1.popleft()");
+    // standalone front++; / head++;  ->  container.popleft();
+    out = out.replace(/(^|[;\n{}])\s*(?:(?:front|head|start)\s*\+\+|\+\+\s*(?:front|head|start))\s*;/gi,
+      `$1 ${container}.popleft();`);
+  }
+  return out;
+}
+
 function checkProCode(ch: ProChallenge, raw: string): ProCheckResult {
-  const code = stripComments(raw, true);
+  // Protect C decrement (top--) from being read as an SQL-style -- comment.
+  const protectedCode = String(raw || "").replace(/--/g, "\u0001\u0001");
+  const stripped = stripComments(protectedCode, true).replace(/\u0001\u0001/g, "--");
+  const kind0 = ch.id === "pro-ds-queue" ? "queue" : "stack";
+  const code = normalizeArrayStyle(stripped, kind0);
   if (ch.id === "pro-ds-stack" || ch.id === "pro-ds-queue") {
     const kind = ch.id === "pro-ds-stack" ? "stack" : "queue";
     const wantPushes = kind === "stack" ? [15, 25, 35] : [11, 22, 33];

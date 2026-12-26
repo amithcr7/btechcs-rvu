@@ -4,7 +4,7 @@ import { totpCode } from "../server/src/auth-security";
 import { createApp, SUBJECTS, LABS } from "../server/src/app";
 import { LAB_CORRECT, LAB_WRONG } from "./lab-fixtures";
 import { istWeekKey, weeklyQuestions, scoreWeekly, xpForHackathonScore,
-  PRO_CHALLENGES, checkProChallenge, proAnswerCorrect } from "../server/src/hackathon";
+  PRO_CHALLENGES, publicProChallenges, checkProChallenge, proAnswerCorrect } from "../server/src/hackathon";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra = "") {
@@ -580,8 +580,9 @@ check("hackathon XP tiers", xpForHackathonScore(800) === 200 && xpForHackathonSc
 check("pro hackathon 12 challenges, points sum 1000",
   PRO_CHALLENGES.length === 12 && PRO_CHALLENGES.reduce((a, c) => a + c.points, 0) === 1000);
 const PRO_CORRECT: Record<string, any> = {
-  "pro-ds-stack": "stack = []\nstack.append(15)\nstack.append(25)\nstack.append(35)\nstack.pop()\nitem = stack.pop()\nprint(item)",
-  "pro-ds-queue": "queue = []\nqueue.append(11)\nqueue.append(22)\nqueue.append(33)\nqueue.pop(0)\nitem = queue.pop(0)\nprint(item)",
+  // From-scratch programs with student-chosen names (editor starts blank).
+  "pro-ds-stack": "plates = []\nplates.append(15)\nplates.append(25)\nplates.append(35)\nplates.pop()\nremoved = plates.pop()\nprint(removed)",
+  "pro-ds-queue": "from collections import deque\nline = deque()\nline.append(11)\nline.append(22)\nline.append(33)\nline.popleft()\nserved = line.popleft()\nprint(served)",
   "pro-sql-select": "SELECT name, marks FROM students WHERE marks >= 75 ORDER BY marks DESC;",
   "pro-sql-insert": "INSERT INTO courses VALUES (101, 'DBMS', 4);",
   "pro-os-rr": "6.67",
@@ -617,6 +618,26 @@ check("pro checkers: starter/comment-only fails code+SQL challenges",
   PRO_CHALLENGES.filter((c) => c.kind === "code" || c.kind === "sql")
     .every((c) => checkProChallenge(c, c.starter || "").passed === false &&
       checkProChallenge(c, "// " + String(PRO_CORRECT[c.id]).replace(/\n/g, "\n// ")).passed === false));
+// Blank from-scratch editor: no starter code in payload, empty/whitespace fail,
+// correct full programs with own names / C / Java style pass.
+check("pro code+SQL payloads have blank starter (write from scratch)",
+  publicProChallenges().filter((c) => c.kind === "code" || c.kind === "sql")
+    .every((c) => c.starter === "" && /from scratch/i.test(c.task)),
+  JSON.stringify(publicProChallenges().filter((c) => c.kind === "code" || c.kind === "sql").map((c) => [c.id, c.starter])));
+check("pro checkers: empty/whitespace fails code+SQL challenges",
+  PRO_CHALLENGES.filter((c) => c.kind === "code" || c.kind === "sql")
+    .every((c) => checkProChallenge(c, "").passed === false &&
+      checkProChallenge(c, "   \n  ").passed === false));
+check("pro checkers: C array-style from-scratch stack+queue pass",
+  proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-ds-stack")!,
+    "#include <stdio.h>\nint main() { int plates[10]; int top = -1; plates[++top] = 15; plates[++top] = 25; plates[++top] = 35; top--; int removed = plates[top--]; printf(\"%d\", removed); return 0; }") &&
+  proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-ds-queue")!,
+    "#include <stdio.h>\nint main() { int line[10]; int front = 0; int rear = -1; line[++rear] = 11; line[++rear] = 22; line[++rear] = 33; front++; int served = line[front++]; printf(\"%d\", served); return 0; }"));
+check("pro checkers: Java-style from-scratch stack passes, wrong C values fail",
+  proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-ds-stack")!,
+    "import java.util.Stack;\nclass Main { public static void main(String[] args) { Stack<Integer> plates = new Stack<>(); plates.push(15); plates.push(25); plates.push(35); plates.pop(); int removed = plates.pop(); System.out.println(removed); } }") &&
+  !proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-ds-stack")!,
+    "int main(){ int s[10]; int top=-1; s[++top]=1; s[++top]=2; s[++top]=3; top--; int r=s[top--]; printf(\"%d\",r); }"));
 check("pro kmap accepts other minimal cover + any term order",
   proAnswerCorrect(PRO_CHALLENGES.find((c) => c.id === "pro-digital-kmap")!, "AB+B'C+A'C'"));
 check("pro numeric accepts fraction answer",
@@ -770,6 +791,75 @@ check("pro leaderboard own rank 1 with scored 990 (practice excluded)",
 res = await req("/api/hackathon/submit",
   { body: { attemptId: proStart.attemptId, answers: [] } }, cookieH2);
 check("hackathon attempt isolation: other user cannot submit", res.status === 404);
+// Admin-only hackathon reset: students cannot reset themselves
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack1@example.com", mode: "pro" } }, cookieH1);
+check("hackathon reset rejects non-admin (403)", res.status === 403, `got ${res.status}`);
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack1@example.com", mode: "pro" } });
+check("hackathon reset rejects unauthenticated (403)", res.status === 403, `got ${res.status}`);
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack2@example.com", mode: "pro" } }, cookieAdmin);
+check("admin reset with no attempt = clear 404 no-op",
+  res.status === 404 && (await res.json()).error.includes("Nothing was reset"));
+res = await req("/api/admin/hackathon/reset", { body: { email: "nobody@example.com", mode: "pro" } }, cookieAdmin);
+check("admin reset unknown email = 404", res.status === 404);
+
+// In-progress (checking) attempt reset -> fresh scored start allowed.
+// Other week attempt + XP for same user must stay untouched.
+res = await req("/api/auth/register", { body: { name: "Hack Four", email: "hack4@example.com", password: "password123", paceHours: 2 } });
+const cookieH4 = cookieOf(res);
+const hack4Id = (await db.query("SELECT id FROM users WHERE email = 'hack4@example.com'")).rows[0].id;
+await db.query(
+  `INSERT INTO hackathon_attempts (user_id, mode, week_key, scored, duration_sec, deadline_at, submitted_at, score, correct_count, elapsed_sec)
+   VALUES ($1, 'pro', '2020-W01', 1, 2700, now(), now(), 500, 6, 600)`, [hack4Id]);
+await db.query(
+  "INSERT INTO xp_events (user_id, event_key, xp) VALUES ($1, 'hackathon:pro:2020-W01', 100)", [hack4Id]);
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 45 } }, cookieH4);
+const checkingStart = await res.json();
+check("pro start payload code/SQL editors blank",
+  checkingStart.challenges.filter((c: any) => c.kind === "code" || c.kind === "sql")
+    .every((c: any) => c.starter === ""));
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack4@example.com", mode: "pro" } }, cookieAdmin);
+const resetChecking = await res.json();
+check("admin resets in-progress checking attempt (no XP to reverse)",
+  res.status === 200 && resetChecking.wasSubmitted === false && resetChecking.xpReversed === 0,
+  JSON.stringify(resetChecking));
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 45 } }, cookieH4);
+const freshStart = await res.json();
+check("after reset, fresh scored start allowed",
+  freshStart.scored === true && freshStart.attemptId !== checkingStart.attemptId);
+check("reset leaves other weeks untouched",
+  (await db.query("SELECT count(*)::int AS n FROM hackathon_attempts WHERE user_id = $1 AND week_key = '2020-W01'", [hack4Id])).rows[0].n === 1 &&
+  (await db.query("SELECT count(*)::int AS n FROM xp_events WHERE user_id = $1 AND event_key = 'hackathon:pro:2020-W01'", [hack4Id])).rows[0].n === 1);
+
+// Submitted attempt reset: leaderboard entry cleared, XP reversed once,
+// other mode (Weekly) and other users untouched.
+const xpBeforeReset = (await (await req("/api/me", {}, cookieH1)).json()).xp;
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack1@example.com", mode: "pro" } }, cookieAdmin);
+const resetSubmitted = await res.json();
+check("admin resets submitted attempt, XP reversed",
+  res.status === 200 && resetSubmitted.wasSubmitted === true && resetSubmitted.score === 990 &&
+  resetSubmitted.xpReversed === 200, JSON.stringify(resetSubmitted));
+const meAfterReset = await (await req("/api/me", {}, cookieH1)).json();
+check("XP total drops by reversed amount, weekly attempt untouched",
+  meAfterReset.xp === xpBeforeReset - 200 &&
+  meAfterReset.hackathon.proDoneThisWeek === false &&
+  meAfterReset.hackathon.weeklyDoneThisWeek === true,
+  JSON.stringify({ xpBeforeReset, xp: meAfterReset.xp, hackathon: meAfterReset.hackathon }));
+res = await req("/api/hackathon/leaderboard?mode=pro", {}, cookieH1);
+const lbProAfterReset = await res.json();
+check("reset clears pro leaderboard entry",
+  lbProAfterReset.week.own === null &&
+  !lbProAfterReset.week.top.some((r: any) => r.name === "Hack One"));
+res = await req("/api/hackathon/leaderboard?mode=weekly", {}, cookieH2);
+check("reset leaves other users/modes on leaderboard",
+  (await res.json()).week.top.some((r: any) => r.name === "Hack Two"));
+res = await req("/api/admin/hackathon/reset", { body: { email: "hack1@example.com", mode: "pro" } }, cookieAdmin);
+check("second reset is 404, XP not reversed twice",
+  res.status === 404 &&
+  (await (await req("/api/me", {}, cookieH1)).json()).xp === xpBeforeReset - 200);
+res = await req("/api/hackathon/start", { body: { mode: "pro", durationMin: 45 } }, cookieH1);
+check("after submitted reset, fresh scored pro start allowed",
+  (await res.json()).scored === true);
+
 check("client hackathon UI: menu, route, rules, timer, practice label",
   clientJs.includes("🏆 Hackathons") && clientJs.includes("#/hackathon") &&
   clientJs.includes('parts[0] === "hackathon"') && clientJs.includes("hackathonView") &&
@@ -778,6 +868,13 @@ check("client hackathon UI: menu, route, rules, timer, practice label",
   clientJs.includes("Practice Try — not scored") &&
   clientJs.includes("/api/hackathon/start") && clientJs.includes("/api/hackathon/leaderboard") &&
   clientJs.includes("First Hackathon") && clientJs.includes("Pro Hacker"));
+check("client pro editor blank from-scratch + admin reset UI",
+  clientJs.includes("Write your program from scratch") &&
+  clientJs.includes("Write your program from scratch here...") &&
+  clientJs.includes("Write your SQL from scratch here...") &&
+  clientJs.includes("Reset Hackathon Attempt (admin only)") &&
+  clientJs.includes("hackResetOwn-pro") &&
+  clientJs.includes("/api/admin/hackathon/reset"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

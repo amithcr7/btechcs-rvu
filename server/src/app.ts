@@ -468,6 +468,41 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
           "cache-control": "no-store",
         }});
       }
+      // Admin-only: reset one student's current-week scored hackathon attempt
+      // (for example, a checking/inspection start that should not consume the
+      // one scored try). Students cannot reset themselves. Deletes the scored
+      // attempt (leaderboard entry goes with it) and reverses its XP award by
+      // deleting the stored xp_events row, so total XP never goes negative and
+      // a fresh scored attempt can earn XP again under the same key. Badges
+      // are derived from submitted scored attempts, so a badge earned only by
+      // the deleted attempt disappears automatically.
+      if (path === "/api/admin/hackathon/reset" && req.method === "POST") {
+        const { email, mode } = await body();
+        if (mode !== "weekly" && mode !== "pro")
+          return err("Choose Weekly or Pro hackathon to reset.");
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(cleanEmail))
+          return err("Please enter the student's email.");
+        const target = (await db.query(
+          "SELECT id, name, email FROM users WHERE email = $1", [cleanEmail])).rows[0];
+        if (!target) return err("No student found with this email. Nothing was reset.", 404);
+        const weekKey = istWeekKey();
+        const attempt = (await db.query(
+          `SELECT * FROM hackathon_attempts
+           WHERE user_id = $1 AND mode = $2 AND week_key = $3 AND scored = 1`,
+          [target.id, mode, weekKey])).rows[0];
+        if (!attempt)
+          return err(`No ${mode === "pro" ? "Pro" : "Weekly"} scored attempt found for this student this week (${weekKey}). Nothing was reset.`, 404);
+        await db.query("DELETE FROM hackathon_attempts WHERE id = $1", [attempt.id]);
+        const xpRows = (await db.query(
+          "DELETE FROM xp_events WHERE user_id = $1 AND event_key = $2 RETURNING xp",
+          [target.id, `hackathon:${mode}:${weekKey}`])).rows;
+        const xpReversed = xpRows.reduce((a: number, r: any) => a + (r.xp || 0), 0);
+        return json({ ok: true, email: target.email, name: target.name, mode, weekKey,
+          wasSubmitted: !!attempt.submitted_at, score: attempt.score ?? null, xpReversed,
+          message: `Reset done. ${target.name} can start a fresh scored ${mode === "pro" ? "Pro" : "Weekly"} Hackathon this week.` +
+            (xpReversed ? ` ${xpReversed} XP from the old attempt was removed.` : "") });
+      }
       return err("Not found.", 404);
     }
     if (!user) return err("Please login first.", 401);

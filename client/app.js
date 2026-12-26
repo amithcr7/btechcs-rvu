@@ -755,6 +755,7 @@ function adminView(){
   app.innerHTML=`<h1>🛡️ Admin — Registered Users</h1><p class="muted">Loading users...</p>`;
   api("/api/admin/users").then((data)=>{
     let query="", sortKey="joinedAt", sortDir=1;
+    let resetEmail=ME.user.email||"", resetMode="pro", resetMsg="";
     const fmt=(v)=>v?new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}):"—";
     const visible=()=>{
       const q=query.trim().toLowerCase();
@@ -773,6 +774,19 @@ function adminView(){
         <div class="card"><h3>👥 Total Users</h3><p style="font-size:30px;margin:4px 0"><b>${data.totalUsers}</b></p></div>
         <div class="card"><h3>📚 Lessons Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.lessonsDone,0)}</b></p><p class="muted">${data.totalLessons} lessons per student</p></div>
         <div class="card"><h3>🧪 Labs Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.labsDone,0)}</b></p><p class="muted">${data.totalLabs} labs per student</p></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>🏆 Reset Hackathon Attempt (admin only)</h3>
+        <p class="muted">Use this if a student started a scored attempt by mistake or only for checking. It deletes this week's scored attempt, removes the leaderboard entry and its XP, and the student can start one fresh scored try. Students cannot reset themselves.</p>
+        <label>Student email</label>
+        <input id="hackResetEmail" placeholder="student email" value="${esc(resetEmail)}" autocomplete="off">
+        <label>Hackathon</label>
+        <select id="hackResetMode">
+          <option value="pro" ${resetMode==="pro"?"selected":""}>💎 Pro Hackathon</option>
+          <option value="weekly" ${resetMode==="weekly"?"selected":""}>⚡ Weekly Hackathon</option>
+        </select>
+        <button class="btn" id="hackResetBtn">Reset this week's attempt</button>
+        <div id="hackResetMsg">${resetMsg}</div>
       </div>
       <div class="card" style="margin-top:14px">
         <label>Search name or email</label>
@@ -802,6 +816,20 @@ function adminView(){
         const a=document.createElement("a");
         a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
         a.download="btech-hons-rvu-users.csv";a.click();URL.revokeObjectURL(a.href);
+      };
+      const resetEmailInput=document.getElementById("hackResetEmail");
+      const resetModeSelect=document.getElementById("hackResetMode");
+      resetEmailInput.oninput=()=>{resetEmail=resetEmailInput.value;};
+      resetModeSelect.onchange=()=>{resetMode=resetModeSelect.value;};
+      document.getElementById("hackResetBtn").onclick=async()=>{
+        resetEmail=resetEmailInput.value.trim(); resetMode=resetModeSelect.value;
+        const label=resetMode==="pro"?"Pro":"Weekly";
+        if(!confirm(`Reset ${label} Hackathon scored attempt for ${resetEmail} for this week? The attempt, leaderboard entry and its XP will be removed.`))return;
+        try{
+          const r=await post("/api/admin/hackathon/reset",{email:resetEmail,mode:resetMode});
+          resetMsg=`<div class="success">✅ ${esc(r.message)}</div>`;
+        }catch(e){ resetMsg=`<div class="error">${esc(e.message)}</div>`; }
+        draw();
       };
     };
     draw();
@@ -869,10 +897,15 @@ async function hackathonView() {
     status.weekly)}
   ${modeCard("pro", "💎 Pro Hackathon",
     `<p><b>12 practical challenges · Score /1000</b></p>
-     <p>Data Structures code, DBMS SQL, OS calculations, Digital Circuits, Linear Algebra, debug/scenario. Code is checked by steps and values — code is not run on a real server. Hint costs ${status.hintCost} points. Check button: ${status.checkLimit} checks per challenge. Expected answers show after final submit.</p>`,
+     <p>Data Structures code, DBMS SQL, OS calculations, Digital Circuits, Linear Algebra, debug/scenario. <b>Code/SQL editor starts blank — write your program from scratch.</b> Code is checked by steps and values — code is not run on a real server. Hint costs ${status.hintCost} points. Check button: ${status.checkLimit} checks per challenge. Expected answers show after final submit.</p>`,
     status.pro,
     status.pro.inProgress ? "" : `<label>Choose your time</label>
     <select id="proDuration"><option value="45">45 minutes</option><option value="120">2 hours</option><option value="240">4 hours</option></select>`)}
+  ${ME?.user?.isAdmin ? `<div class="card" style="margin:12px 0"><h3>🛡️ Admin: Reset my attempt</h3>
+    <p class="muted">Only you (admin) can see this. Use it if you started a scored attempt only for checking. It deletes your this-week scored attempt, leaderboard entry and its XP, so you can start one fresh scored try. For another student, use Admin page → Reset Hackathon Attempt.</p>
+    <button class="btn secondary" id="hackResetOwn-pro">Reset my Pro attempt</button>
+    <button class="btn secondary" id="hackResetOwn-weekly">Reset my Weekly attempt</button>
+    <div id="hackResetOwnMsg"></div></div>` : ""}
   <h2>⚡ Weekly Leaderboard — this week (${esc(status.weekKey)})</h2>
   ${lbHtml("This week — top 20", lbWeekly.week)}
   ${lbHtml(lbWeekly.allTime.label, lbWeekly.allTime)}
@@ -895,6 +928,20 @@ async function hackathonView() {
   };
   document.getElementById("hackStart-weekly").onclick = () => start("weekly");
   document.getElementById("hackStart-pro").onclick = () => start("pro");
+  if (ME?.user?.isAdmin) {
+    const resetOwn = async (mode) => {
+      const label = mode === "pro" ? "Pro" : "Weekly";
+      if (!confirm(`Reset your ${label} Hackathon scored attempt for this week? The attempt, leaderboard entry and its XP will be removed.`)) return;
+      const msg = document.getElementById("hackResetOwnMsg");
+      try {
+        const r = await post("/api/admin/hackathon/reset", { email: ME.user.email, mode });
+        msg.innerHTML = `<div class="success">✅ ${esc(r.message)} Refreshing...</div>`;
+        setTimeout(() => hackathonView(), 800);
+      } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    };
+    document.getElementById("hackResetOwn-pro").onclick = () => resetOwn("pro");
+    document.getElementById("hackResetOwn-weekly").onclick = () => resetOwn("weekly");
+  }
 }
 function drawHackAttempt(r) {
   clearHackTimer();
@@ -914,7 +961,7 @@ function drawHackAttempt(r) {
       ${c.kind === "mcq"
         ? c.options.map((o, oi) => `<button class="option" data-q="${ci}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")
         : c.kind === "code" || c.kind === "sql"
-          ? `<div class="terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-hackathon:~$ ${esc(c.id)}</div><textarea rows="8" spellcheck="false" data-answer="${ci}" aria-label="${esc(c.title)} answer">${esc(c.starter || "")}</textarea></div>`
+          ? `<p><b>✍️ Write your program from scratch.</b> <span class="muted">Editor is blank on purpose — no starter code.</span></p><div class="terminal"><div class="term-head">${esc(ME.user.name.split(" ")[0].toLowerCase())}@btech-hackathon:~$ ${esc(c.id)}</div><textarea rows="8" spellcheck="false" data-answer="${ci}" aria-label="${esc(c.title)} answer" placeholder="${c.kind === "sql" ? "Write your SQL from scratch here..." : "Write your program from scratch here..."}">${esc(c.starter || "")}</textarea></div>`
           : `<input data-answer="${ci}" placeholder="${c.kind === "numeric" ? "Write only the number" : "Write your expression"}" autocomplete="off">`}
       <div>
         ${c.kind !== "mcq" ? `<button class="btn secondary" data-check="${ci}">▶ Check (${r.checkLimit} checks)</button>` : ""}

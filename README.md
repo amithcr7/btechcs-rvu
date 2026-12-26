@@ -18,13 +18,21 @@ all students that week), 30 minutes, score /1000 (40/correct + speed bonus up to
 (DS code, DBMS SQL, OS calculations, Digital Circuits, Linear Algebra,
 debug/scenario; points sum to 1000), duration choice 45 min / 2 hrs / 4 hrs,
 per-challenge Check (5 checks each, steps+values checked, code never executed),
-hints cost 10 points. One scored attempt per user per mode per ISO week
+hints cost 10 points. Pro code/SQL editors start blank — students write the
+full program/query from scratch with their own variable names (Python/C/Java
+styles accepted; empty, comment-only and wrong values fail). One scored attempt per user per mode per ISO week
 (Asia/Kolkata, resets Monday 00:00 IST); practice retries after that do not
 change score/XP/leaderboard. Late submit after deadline + 60s grace is scored
 as time-up with answers received (Weekly speed bonus 0). XP once per week by
 score tier (800+ = 200, 600+ = 150, 400+ = 100, finish = 50). Weekly and
 all-time-best leaderboards (top 20 + own rank) per mode. Answers/expected
-values are server-only until final submit.
+values are server-only until final submit. Admin only (`ADMIN_EMAILS`) can
+reset a student's current-week scored attempt (Admin page → Reset Hackathon
+Attempt, or admin's own reset buttons on the Hackathons page): deletes the
+attempt and leaderboard entry, reverses its XP award, and allows one fresh
+scored try; students cannot reset themselves. Hackathon badges are derived
+from submitted scored attempts, so a badge earned only by a reset attempt
+disappears.
 
 Marks rule shown in the app: **CIE 70 (min 28) + SEE 30 (min 12), pass 40.**
 
