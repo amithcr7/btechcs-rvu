@@ -4,7 +4,7 @@ a{color:var(--accent);text-decoration:none}.muted{color:var(--muted)}
 .topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0b1222;border-bottom:1px solid var(--border)}
 .menu-btn{font-size:22px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:44px;height:44px;cursor:pointer}
 .brand{font-weight:800;font-size:18px;color:var(--text)}
-.top-stats{margin-left:auto;font-size:14px;color:var(--muted);white-space:nowrap}
+.top-stats{margin-left:auto;font-size:14px;color:var(--muted);white-space:normal;text-align:right;min-width:0;overflow-wrap:anywhere}
 .drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:#0b1222;border-right:1px solid var(--border);z-index:50;transform:translateX(-105%);transition:transform .2s;padding:16px;overflow:auto}
 .drawer.open{transform:none}.drawer-close{float:right;background:none;border:none;color:var(--text);font-size:20px;cursor:pointer}
 .drawer a{display:block;padding:12px 10px;border-radius:10px;color:var(--text);font-size:16px}
@@ -50,7 +50,7 @@ summary{cursor:pointer;font-weight:600}
 .success{background:#052e22;border:1px solid var(--good);color:#bbf7d0;border-radius:12px;padding:12px;margin:12px 0}
 code{background:#0b1222;padding:2px 7px;border-radius:6px;word-break:break-all}
 .footer{text-align:center;color:var(--muted);padding:24px 14px;border-top:1px solid var(--border);font-size:14px}
-@media(max-width:560px){.brand span{display:none}.hero h1{font-size:23px}.top-stats{font-size:13px}}
+@media(max-width:560px){.brand span{display:none}.hero h1{font-size:23px}.top-stats{font-size:12px;line-height:1.35}}
 
 textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;font-family:ui-monospace,monospace;font-size:15px;border-radius:0 0 12px 12px}
 .terminal{background:#020617;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:12px 0}

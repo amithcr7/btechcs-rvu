@@ -1,5 +1,5 @@
 import { connectDb, migrate } from "./db";
-import { createApp } from "./app";
+import { createApp, SECURITY_HEADERS } from "./app";
 import { join } from "node:path";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -10,6 +10,13 @@ if (!databaseUrl) {
     "Set DATABASE_URL in Render Environment and redeploy."
   );
   process.exit(1);
+}
+if (!process.env.ADMIN_EMAILS) {
+  console.warn(
+    "WARNING: ADMIN_EMAILS is not set in the environment; the built-in owner " +
+    "default is being used for admin/Master ID access. Set ADMIN_EMAILS in " +
+    "Render Environment so the owner email can be removed from the public repo."
+  );
 }
 
 const { db } = connectDb(databaseUrl);
@@ -34,9 +41,13 @@ Bun.serve({
     const file = STATIC[url.pathname];
     // no-cache: phones must revalidate app.js/styles after a deploy instead
     // of running stale JS (which caused the notes download loop to persist).
-    const staticHeaders = { "cache-control": "no-cache" };
+    const staticHeaders = { "cache-control": "no-cache", ...SECURITY_HEADERS };
     if (file) return new Response(Bun.file(join(clientDir, file)), { headers: staticHeaders });
-    // SPA fallback
+    // Missing asset/file paths must 404, not return the SPA shell (a stale
+    // cached page asking for an old asset would otherwise get HTML back).
+    if (/\.[a-z0-9]+$/i.test(url.pathname))
+      return new Response("Not found", { status: 404, headers: { "content-type": "text/plain", ...SECURITY_HEADERS } });
+    // SPA fallback for extensionless routes
     return new Response(Bun.file(join(clientDir, "index.html")), { headers: staticHeaders });
   },
 });

@@ -66,7 +66,18 @@ function newRecoveryCode(): string {
   const group = () => Array.from({ length: 4 }, pick).join("");
   return `${group()}-${group()}-${group()}`;
 }
-const today = () => new Date().toISOString().slice(0, 10);
+// All student-facing days (daily challenge, streak, tutor quota, mock XP)
+// follow Asia/Kolkata, not UTC: the day flips at 00:00 IST, not 05:30 IST.
+const istDay = (d = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const today = () => istDay();
+function streakFromDays(daySet: Set<string>): number {
+  let streak = 0;
+  const cursor = new Date();
+  if (!daySet.has(istDay(cursor))) cursor.setTime(cursor.getTime() - 86400000);
+  while (daySet.has(istDay(cursor))) { streak++; cursor.setTime(cursor.getTime() - 86400000); }
+  return streak;
+}
 
 export function adminEmails(): Set<string> {
   const raw = process.env.ADMIN_EMAILS?.trim() || "amithp1529@gmail.com";
@@ -80,8 +91,17 @@ export const isAdminUser = (user: any) => !!user && adminEmails().has(String(use
 export const isMasterUser = isAdminUser;
 export const roleOf = (user: any) => (isMasterUser(user) ? "master" : "student");
 
+export const SECURITY_HEADERS: Record<string, string> = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; " +
+    "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+};
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...SECURITY_HEADERS, ...headers } });
 }
 const err = (message: string, status = 400) => json({ ok: false, error: message }, status);
 
@@ -105,7 +125,37 @@ function publicContent() {
   };
 }
 
+// Minimal logged-out landing metadata only: subject names/codes for the
+// login/register page. No lessons, labs, quiz questions, or answers —
+// full content and notes PDFs are login-only (Amith's decision 2026-12-28).
+function publicMeta() {
+  return {
+    subjects: SUBJECTS.map((s) => ({
+      id: s.id, name: s.name, code: s.code, credits: s.credits,
+      icon: s.icon, note: s.note || null, overview: s.overview,
+      modules: s.modules.map((m: any) => ({ id: m.id, title: m.title })),
+    })),
+    videos: [], references: {}, labs: [], pyqLinks: [], pyqArchive: "",
+    formulas: [], coding: [], alternateCourses: [], studyPlan: null,
+    marksRule: (extra as any).marksRule,
+  };
+}
+
 export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string, code: string) => Promise<void> } = {}) {
+  // In-memory rate limits (single free instance). Stops scripted signups
+  // from spamming accounts / burning the Brevo free email quota.
+  const rateBuckets = new Map<string, number[]>();
+  function rateLimited(key: string, limit: number, windowMs: number): boolean {
+    const now = Date.now();
+    const hits = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+    if (hits.length >= limit) { rateBuckets.set(key, hits); return true; }
+    hits.push(now); rateBuckets.set(key, hits);
+    if (rateBuckets.size > 5000) rateBuckets.clear();
+    return false;
+  }
+  const clientIp = (req: Request) =>
+    (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
+    req.headers.get("cf-connecting-ip") || "unknown";
   async function currentUser(req: Request) {
     const cookie = req.headers.get("cookie") || "";
     const match = cookie.match(/(?:^|;\s*)session=([a-f0-9]{64})/);
@@ -223,10 +273,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     const kwlRows = await db.query(
       "SELECT subject_id, know, want, learned FROM kwl_charts WHERE user_id = $1", [user.id]).catch(()=>({rows:[]}));
     const daySet = new Set(days.rows.map((r: any) => String(r.day).slice(0, 10)));
-    let streak = 0;
-    const cursor = new Date();
-    if (!daySet.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
-    while (daySet.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+    const streak = streakFromDays(daySet);
     return {
       user: publicUser(user),
       progress: Object.fromEntries(progress.rows.map((r: any) => [r.lesson_id, !!r.done])),
@@ -282,12 +329,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       daysByUser.get(r.user_id)!.add(String(r.day).slice(0, 10));
     }
     const streakFor = (userId: number) => {
-      const set = daysByUser.get(userId) || new Set<string>();
-      let streak = 0;
-      const cursor = new Date();
-      if (!set.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
-      while (set.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
-      return streak;
+      return streakFromDays(daysByUser.get(userId) || new Set<string>());
     };
     const iso = (v: any) => (v ? new Date(v).toISOString() : null);
     return rows.map((r: any) => ({
@@ -300,6 +342,30 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     }));
   }
 
+  // Server-issued question sets for Daily/Mock/PYQ: the server picks the
+  // questions, stores the set, and scores only that set on submit. Clients
+  // cannot farm XP by submitting 1 known question or duplicates.
+  async function issueAttempt(userId: number, kind: string, subjectKey: string, keys: string[]) {
+    const { rows } = await db.query(
+      `INSERT INTO quiz_attempts (user_id, kind, subject_key, question_keys)
+       VALUES ($1,$2,$3,$4) RETURNING id`, [userId, kind, subjectKey, JSON.stringify(keys)]);
+    return rows[0].id as number;
+  }
+  async function claimAttempt(userId: number, kind: string, attemptId: any) {
+    const id = Number(attemptId);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    const { rows } = await db.query(
+      `UPDATE quiz_attempts SET submitted_at = now()
+       WHERE id = $1 AND user_id = $2 AND kind = $3 AND submitted_at IS NULL
+         AND created_at > now() - interval '2 hours'
+       RETURNING *`, [id, userId, kind]);
+    if (!rows[0]) return null;
+    let keys: string[] = [];
+    try { keys = JSON.parse(rows[0].question_keys || "[]"); } catch {}
+    return { ...rows[0], keys };
+  }
+  const shuffle = <T,>(arr: T[]) => arr.sort(() => Math.random() - 0.5);
+
   return async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -309,35 +375,23 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       try { await db.query("SELECT 1"); return json({ ok: true }); }
       catch { return json({ ok: false }, 503); }
     }
-    if (path === "/api/content" && req.method === "GET") return json({ ok: true, ...publicContent() });
+    if (path === "/api/public-meta" && (req.method === "GET" || req.method === "HEAD"))
+      return json({ ok: true, ...publicMeta() });
 
-    if (path === "/api/notes.pdf" && req.method === "GET") {
+    if (path === "/api/notes.pdf" && (req.method === "GET" || req.method === "HEAD")) {
       // Separate notes per subject now; the combined all-subjects PDF is gone.
-      return json({ ok: false, error: "Notes are now separate for each subject. Download from /api/notes/<subjectId>.pdf (example: /api/notes/data-structures.pdf).",
+      return json({ ok: false, error: "Notes are now separate for each subject. Login and download from the subject page (/api/notes/<subjectId>.pdf).",
         subjects: SUBJECTS.map((s:any)=>({ id: s.id, name: s.name, url: `/api/notes/${s.id}.pdf` })) }, 404);
     }
-    const notesMatch = path.match(/^\/api\/notes\/([a-z0-9-]+)\.pdf$/);
-    if (notesMatch && req.method === "GET") {
-      const subject = SUBJECTS.find((s:any)=>s.id===notesMatch[1]);
-      if (!subject) return err("Subject not found. Notes are separate for each subject: /api/notes/<subjectId>.pdf", 404);
-      const { pdf } = buildSubjectNotesPdf(subject, FORMULAS as [string, string][], LABS, REFERENCES);
-      const bytes = new TextEncoder().encode(pdf);
-      // Exact length + no-store: browsers must not guess/retry the download
-      // or serve a stale PDF after content updates. Range not supported.
-      return new Response(bytes,{headers:{
-        "content-type":"application/pdf",
-        "content-disposition":`attachment; filename="btech-hons-rvu-${subject.id}-notes.pdf"`,
-        "content-length":String(bytes.byteLength),
-        "cache-control":"no-store",
-        "accept-ranges":"none",
-      }});
-    }
-
 
     if (path === "/api/auth/register" && req.method === "POST") {
       const { name, email, password, paceHours } = await body();
       const cleanEmail = String(email || "").trim().toLowerCase();
+      if (rateLimited(`register:ip:${clientIp(req)}`, 10, 3600_000) ||
+          rateLimited(`register:email:${cleanEmail}`, 5, 3600_000))
+        return err("Too many accounts created from here. Please wait 1 hour and try again.", 429);
       if (!String(name || "").trim()) return err("Please enter your name.");
+      if (String(name).trim().length > 80) return err("Please keep your name under 80 characters.");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return err("Please enter a valid email.");
       if (String(password || "").length < 8) return err("Password must be at least 8 characters.");
       const pace = [1, 2, 3].includes(Number(paceHours)) ? Number(paceHours) : 3;
@@ -364,6 +418,8 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     if (path === "/api/auth/login" && req.method === "POST") {
       const { email, password } = await body();
       const cleanEmail = String(email || "").trim().toLowerCase();
+      if (rateLimited(`login:ip:${clientIp(req)}`, 60, 15 * 60_000))
+        return err("Too many login tries from here. Wait 15 minutes and try again.", 429);
       if (await checkLock("login_attempts", cleanEmail))
         return err("Too many wrong tries. Wait 15 minutes and try again.", 429);
       const { rows } = await db.query("SELECT * FROM users WHERE email = $1", [cleanEmail]);
@@ -478,7 +534,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
         const csv = ["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days),Role",
           ...users.map((u: any) => [u.name, u.email, u.joinedAt, u.lastActivityAt, u.xp, u.lessonsDone, u.labsDone, u.streak,
             u.isMaster ? "Master ID" : "Student"].map(cell).join(","))].join("\r\n") + "\r\n";
-        return new Response(csv, { headers: {
+        return new Response(csv, { headers: { ...SECURITY_HEADERS,
           "content-type": "text/csv; charset=utf-8",
           "content-disposition": "attachment; filename=btech-hons-rvu-users.csv",
           "cache-control": "no-store",
@@ -554,6 +610,28 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       return json({ ok: false, code: "email_unverified",
         error: "Please verify your email first. We sent a 6-digit code to " + user.email + "." }, 403);
     }
+    // Login-only study material (Amith's decision 2026-12-28): full content
+    // and notes PDFs need a logged-in, email-verified student. Unauthenticated
+    // requests never reach here (401 above); HEAD is answered like GET.
+    if (path === "/api/content" && (req.method === "GET" || req.method === "HEAD"))
+      return json({ ok: true, ...publicContent() });
+    const notesMatch = path.match(/^\/api\/notes\/([a-z0-9-]+)\.pdf$/);
+    if (notesMatch && (req.method === "GET" || req.method === "HEAD")) {
+      const subject = SUBJECTS.find((s:any)=>s.id===notesMatch[1]);
+      if (!subject) return err("Subject not found. Notes are separate for each subject: /api/notes/<subjectId>.pdf", 404);
+      const { pdf } = buildSubjectNotesPdf(subject, FORMULAS as [string, string][], LABS, REFERENCES);
+      const bytes = new TextEncoder().encode(pdf);
+      // Exact length + no-store: browsers must not guess/retry the download
+      // or serve a stale PDF after content updates. Range not supported.
+      return new Response(req.method === "HEAD" ? null : bytes,{headers:{
+        ...SECURITY_HEADERS,
+        "content-type":"application/pdf",
+        "content-disposition":`attachment; filename="btech-hons-rvu-${subject.id}-notes.pdf"`,
+        "content-length":String(bytes.byteLength),
+        "cache-control":"no-store",
+        "accept-ranges":"none",
+      }});
+    }
     if (path === "/api/auth/totp/setup" && req.method === "POST") {
       const { password } = await body();
       const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [user.id]);
@@ -601,12 +679,17 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const { paceHours, name } = await body();
       if ([1, 2, 3].includes(Number(paceHours)))
         await db.query("UPDATE users SET pace_hours = $1 WHERE id = $2", [Number(paceHours), user.id]);
+      if (String(name || "").trim().length > 80) return err("Please keep your name under 80 characters.");
       if (String(name || "").trim())
         await db.query("UPDATE users SET name = $1 WHERE id = $2", [String(name).trim(), user.id]);
       const fresh = await currentUser(req);
       return json({ ok: true, ...(await stateFor(fresh)) });
     }
     if (path === "/api/auth/recovery/regenerate" && req.method === "POST") {
+      const { password } = await body();
+      const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [user.id]);
+      if (!(await verifySecret(String(password || ""), rows[0].password_hash)))
+        return err("Wrong password. Type your password to make a new recovery code.", 401);
       const code = newRecoveryCode();
       await db.query("UPDATE users SET recovery_code_hash = $1 WHERE id = $2", [await hashSecret(code), user.id]);
       return json({ ok: true, recoveryCode: code });
@@ -664,27 +747,44 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       await markActivity(user.id);
       return json({ ok: true, score, total: subject.quiz.length, results, ...(await stateFor(user)) });
     }
+    if (path === "/api/daily/start" && req.method === "POST") {
+      // Same 5 questions for everyone today (IST date seed), issued by server.
+      const pool = SUBJECTS.flatMap((sub:any)=>sub.quiz.map((q:any,qIndex:number)=>
+        ({subjectId:sub.id, subjectName:sub.name, subjectIcon:sub.icon, qIndex, q:q.q, options:q.options})));
+      let seed = [...today()].reduce((a,c)=>a*31+c.charCodeAt(0),7);
+      const rand = () => { seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; };
+      const picks:any[]=[]; const usedIdx=new Set<number>();
+      while (picks.length<5) { const i=Math.floor(rand()*pool.length); if(!usedIdx.has(i)){usedIdx.add(i);picks.push(pool[i]);} }
+      const attemptId = await issueAttempt(user.id,"daily",today(),picks.map((x:any)=>x.subjectId+":"+x.qIndex));
+      return json({ ok:true, attemptId, date:today(), questions:picks });
+    }
     if (path === "/api/daily" && req.method === "POST") {
-      const { answers } = await body();
+      const { attemptId, answers } = await body();
+      const attempt = await claimAttempt(user.id,"daily",attemptId);
+      if (!attempt) return err("Daily challenge expired. Please open Daily Challenge again.", 400);
       const list = Array.isArray(answers) ? answers : [];
       let correct = 0;
-      const results = list.map((a: any) => {
-        const subject = SUBJECTS.find((s) => s.id === a?.subjectId);
-        const q = subject?.quiz?.[Number(a?.qIndex)];
-        const ok = !!q && Number(a?.choice) === q.answer;
+      const results = attempt.keys.map((key:string,i:number)=>{
+        const [subjectId,qIndex] = key.split(":");
+        const subject = SUBJECTS.find((x:any)=>x.id===subjectId);
+        const q = subject?.quiz?.[Number(qIndex)];
+        const choice = list[i]?.choice ?? list[i];
+        const ok = !!q && Number(choice)===q.answer;
         if (ok) correct++;
-        return { correct: ok, answer: q?.answer, explain: q?.explain };
+        return { correct:ok, answer:q?.answer, explain:q?.explain };
       });
       const inserted = await db.query(
         `INSERT INTO daily_challenges (user_id, challenge_date, correct, total) VALUES ($1,$2,$3,$4)
-         ON CONFLICT DO NOTHING RETURNING user_id`, [user.id, today(), correct, list.length || 5]);
-      if (inserted.rows.length) await awardXp(user.id, `daily:${today()}`, 20);
+         ON CONFLICT DO NOTHING RETURNING user_id`, [user.id, today(), correct, attempt.keys.length]);
+      // XP only for a real completed set with at least 1 correct; empty/0 = no XP.
+      if (inserted.rows.length && correct > 0) await awardXp(user.id, `daily:${today()}`, 20);
       await markActivity(user.id);
-      return json({ ok: true, correct, total: list.length, results, ...(await stateFor(user)) });
+      return json({ ok:true, correct, total:attempt.keys.length, results, ...(await stateFor(user)) });
     }
 
     if (path === "/api/labs/check" && req.method === "POST") {
       const { labId, code } = await body();
+      if (String(code || "").length > 20000) return err("Code is too long. Please shorten it.", 400);
       const lab = LAB_INDEX.get(String(labId));
       if (!lab) return err("Lab not found.", 404);
       const { checks, passed, output, expected } = checkLabTerminal(lab, String(code || ""));
@@ -714,49 +814,72 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       const { question } = await body();
       const q = String(question || "").trim().slice(0, 500);
       if (!q) return err("Please type a question.");
-      const used = await db.query(
-        `INSERT INTO tutor_usage (user_id, day, count) VALUES ($1,$2,1)
-         ON CONFLICT (user_id, day) DO UPDATE SET count = tutor_usage.count + 1 RETURNING count`, [user.id, today()]);
-      if (used.rows[0].count > 30) return err("Daily tutor limit finished (30/day). Come back tomorrow.", 429);
+      const usedRow = await db.query(
+        "SELECT count FROM tutor_usage WHERE user_id = $1 AND day = $2", [user.id, today()]);
+      let usedToday = usedRow.rows[0]?.count || 0;
+      if (usedToday >= 30) return err("Daily tutor limit finished (30/day). Come back tomorrow.", 429);
       let answer = "", mode = "offline";
       const key = process.env.GEMINI_API_KEY;
       if (key) {
-        for (const model of [process.env.GEMINI_MODEL, "gemini-2.0-flash", "gemini-1.5-flash"].filter(Boolean)) {
+        const models = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite",
+          "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"].filter(Boolean))];
+        for (const model of models) {
           try {
             const ctrl = new AbortController(); const timer = setTimeout(()=>ctrl.abort(), 12000);
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
               { method:"POST", signal:ctrl.signal, headers:{"content-type":"application/json"},
                 body: JSON.stringify({ contents:[{parts:[{text:`You are a tutor for RV University B.Tech CSE Semester II (Linear Algebra, Data Structures, DBMS, Operating Systems, Digital Circuits, Entrepreneurial Mindset). Answer in very simple English, short sentences, one real-life example, max 150 words. Question: ${q}`}]}] }) });
             clearTimeout(timer);
-            if (r.ok) { const d:any = await r.json(); answer = d?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text).join("") || ""; if (answer) { mode="gemini"; break; } }
-          } catch {}
+            if (r.ok) { const d:any = await r.json(); answer = d?.candidates?.[0]?.content?.parts?.map((x:any)=>x.text).join("") || ""; if (answer) { mode="gemini"; break; } }
+            else console.error(`tutor gemini model ${model} HTTP ${r.status}`);
+          } catch (e:any) { console.error(`tutor gemini model ${model} failed: ${e?.name || "error"}`); }
         }
       }
       if (!answer) { answer = tutorOffline(q); mode = "offline"; }
+      // Only real Gemini answers consume the 30/day quota; offline KB
+      // answers are free and must not burn a student's daily limit.
+      if (mode === "gemini") {
+        const inc = await db.query(
+          `INSERT INTO tutor_usage (user_id, day, count) VALUES ($1,$2,1)
+           ON CONFLICT (user_id, day) DO UPDATE SET count = tutor_usage.count + 1 RETURNING count`,
+          [user.id, today()]);
+        usedToday = inc.rows[0].count;
+      }
       await markActivity(user.id);
-      return json({ ok:true, answer, mode, usedToday: used.rows[0].count, limit: 30 });
+      return json({ ok:true, answer, mode, usedToday, limit: 30 });
     }
     if (path === "/api/mock/start" && req.method === "POST") {
       const { subjectId, exclude } = await body();
-      let pool = SUBJECTS.filter((s:any)=>!subjectId || s.id===subjectId)
-        .flatMap((s:any)=>s.quiz.map((q:any,qIndex:number)=>({subjectId:s.id,subjectName:s.name,qIndex,q:q.q,options:q.options})));
+      const subject = subjectId ? SUBJECTS.find((x:any)=>x.id===subjectId) : null;
+      if (subjectId && !subject) return err("Subject not found.",404);
+      let pool = SUBJECTS.filter((x:any)=>!subjectId || x.id===subjectId)
+        .flatMap((x:any)=>x.quiz.map((q:any,qIndex:number)=>({subjectId:x.id,subjectName:x.name,qIndex,q:q.q,options:q.options})));
       const ex = new Set(Array.isArray(exclude)?exclude:[]);
-      let fresh = pool.filter((p:any)=>!ex.has(p.subjectId+":"+p.qIndex));
-      if (fresh.length < 10) fresh = pool;
-      fresh = fresh.sort(()=>Math.random()-0.5).slice(0, Math.min(20, fresh.length));
-      return json({ ok:true, questions:fresh, passPercent:80, note:"Practice mock in CIE+SEE style. Not real previous papers." });
+      let fresh = pool.filter((x:any)=>!ex.has(x.subjectId+":"+x.qIndex));
+      // Subject pool is 8 questions; all-subjects pool is 80. Never promise
+      // 20 for a single subject: issue min(20, pool) and say the real count.
+      const want = Math.min(20, pool.length);
+      if (fresh.length < want) fresh = pool;
+      const questions = shuffle([...fresh]).slice(0, want);
+      const attemptId = await issueAttempt(user.id,"mock",String(subjectId||"all"),
+        questions.map((x:any)=>x.subjectId+":"+x.qIndex));
+      return json({ ok:true, attemptId, questions, total:questions.length, passPercent:80,
+        note:"Practice mock in CIE+SEE style. Not real previous papers." });
     }
     if (path === "/api/mock/submit" && req.method === "POST") {
-      const { items, subjectId } = await body();
+      const { attemptId, items } = await body();
+      const attempt = await claimAttempt(user.id,"mock",attemptId);
+      if (!attempt) return err("Mock test expired. Please start the mock again.",400);
       const list = Array.isArray(items)?items:[];
       let score=0;
-      const results=list.map((a:any)=>{
-        const sub=SUBJECTS.find((s:any)=>s.id===a?.subjectId); const q=sub?.quiz?.[Number(a?.qIndex)];
-        const correct=!!q && Number(a?.choice)===q.answer; if(correct)score++;
+      const results=attempt.keys.map((key:string,i:number)=>{
+        const [subjectId,qIndex]=key.split(":");
+        const sub=SUBJECTS.find((x:any)=>x.id===subjectId); const q=sub?.quiz?.[Number(qIndex)];
+        const correct=!!q && Number(list[i]?.choice ?? list[i])===q.answer; if(correct)score++;
         return {correct, answer:q?.answer, explain:q?.explain, subjectName:sub?.name, q:q?.q, options:q?.options};
       });
-      const total=list.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
-      const key=String(subjectId||"all");
+      const total=attempt.keys.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
+      const key=String(attempt.subject_key||"all");
       await db.query(`INSERT INTO mock_results (user_id,subject_id,best_score,total,attempts,updated_at) VALUES ($1,$2,$3,$4,1,now())
         ON CONFLICT (user_id,subject_id) DO UPDATE SET best_score=GREATEST(mock_results.best_score,EXCLUDED.best_score),total=EXCLUDED.total,attempts=mock_results.attempts+1,updated_at=now()`,
         [user.id,key,score,total]);
@@ -767,25 +890,32 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
 
     if (path === "/api/pyq/start" && req.method === "POST") {
       const { subjectId, exclude } = await body();
-      let pool = PYQ_PRACTICE.map((q:any,qIndex:number)=>({qIndex,subjectId:q.subjectId,subjectName:SUBJECTS.find((s:any)=>s.id===q.subjectId)?.name||q.subjectId,q:q.q,options:q.options}))
-        .filter((p:any)=>!subjectId || p.subjectId===subjectId);
+      if (subjectId && !SUBJECTS.some((x:any)=>x.id===subjectId)) return err("Subject not found.",404);
+      let pool = PYQ_PRACTICE.map((q:any,qIndex:number)=>({qIndex,subjectId:q.subjectId,subjectName:SUBJECTS.find((x:any)=>x.id===q.subjectId)?.name||q.subjectId,q:q.q,options:q.options}))
+        .filter((x:any)=>!subjectId || x.subjectId===subjectId);
       const ex = new Set(Array.isArray(exclude)?exclude:[]);
-      let fresh = pool.filter((p:any)=>!ex.has(String(p.qIndex)));
-      if (fresh.length < 5) fresh = pool;
-      fresh = fresh.sort(()=>Math.random()-0.5).slice(0, Math.min(20, fresh.length));
-      return json({ ok:true, questions:fresh, passPercent:80, note:"PYQ-style practice questions (topics from real RVU papers). These practice questions are NOT real previous papers." });
+      let fresh = pool.filter((x:any)=>!ex.has(String(x.qIndex)));
+      const want = Math.min(20, pool.length);
+      if (fresh.length < want) fresh = pool;
+      const questions = shuffle([...fresh]).slice(0, want);
+      const attemptId = await issueAttempt(user.id,"pyq",String(subjectId||"all"),
+        questions.map((x:any)=>String(x.qIndex)));
+      return json({ ok:true, attemptId, questions, total:questions.length, passPercent:80,
+        note:"PYQ-style practice questions (topics from real RVU papers). These practice questions are NOT real previous papers." });
     }
     if (path === "/api/pyq/submit" && req.method === "POST") {
-      const { items, subjectId } = await body();
+      const { attemptId, items } = await body();
+      const attempt = await claimAttempt(user.id,"pyq",attemptId);
+      if (!attempt) return err("PYQ practice expired. Please start again.",400);
       const list = Array.isArray(items)?items:[];
       let score=0;
-      const results=list.map((a:any)=>{
-        const q=PYQ_PRACTICE[Number(a?.qIndex)];
-        const correct=!!q && Number(a?.choice)===q.answer; if(correct)score++;
-        return {correct, answer:q?.answer, explain:q?.explain, subjectName:SUBJECTS.find((s:any)=>s.id===q?.subjectId)?.name, q:q?.q, options:q?.options};
+      const results=attempt.keys.map((key:string,i:number)=>{
+        const q=PYQ_PRACTICE[Number(key)];
+        const correct=!!q && Number(list[i]?.choice ?? list[i])===q.answer; if(correct)score++;
+        return {correct, answer:q?.answer, explain:q?.explain, subjectName:SUBJECTS.find((x:any)=>x.id===q?.subjectId)?.name, q:q?.q, options:q?.options};
       });
-      const total=list.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
-      const key="pyq:"+String(subjectId||"all");
+      const total=attempt.keys.length, pct=total?Math.round(score/total*100):0, passed=pct>=80;
+      const key="pyq:"+String(attempt.subject_key||"all");
       await db.query(`INSERT INTO mock_results (user_id,subject_id,best_score,total,attempts,updated_at) VALUES ($1,$2,$3,$4,1,now())
         ON CONFLICT (user_id,subject_id) DO UPDATE SET best_score=GREATEST(mock_results.best_score,EXCLUDED.best_score),total=EXCLUDED.total,attempts=mock_results.attempts+1,updated_at=now()`,
         [user.id,key,score,total]);
@@ -795,6 +925,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     }
     if (path === "/api/code/check" && req.method === "POST") {
       const { challengeId, code } = await body();
+      if (String(code || "").length > 20000) return err("Code is too long. Please shorten it.", 400);
       const ch = CODING.find((c:any)=>c.id===challengeId);
       if (!ch) return err("Challenge not found.",404);
       // Steps AND output/values are checked (see code-check.ts). Student

@@ -81,41 +81,44 @@ export function tutorOffline(question:string):string{
  return "Simple answer: I do not have this exact topic in my offline notes yet. Try asking with a keyword like eigenvalue, stack, normalization, deadlock, flip-flop, or business model canvas. Also open that module lesson and read Key Concepts first.";
 }
 
-export const PYQ_ARCHIVE = "https://mnemos-zero.kiseki-kiroku.workers.dev/semester/2";
+// Archive dynamic /paper/<id> routes returned HTTP 404 on 2026-12-28 even
+// though all 13 papers still exist in its API; /search?q=<paper-id> returns
+// 200 and matches exactly that one paper. Student-run archive, not official RVU.
+export const PYQ_ARCHIVE = "https://mnemos-zero.kiseki-kiroku.workers.dev/search?sem=2";
 export const PYQ_LINKS = [
- {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000066"},
- {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000014"},
- {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000105"},
- {subjectId:"data-structures",title:"Data Structures CS1006 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000110"},
- {subjectId:"data-structures",title:"Data Structures CS1006 — Midterm Mar 2024",exam:"Midterm",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000142"},
- {subjectId:"data-structures",title:"Data Structures & Algorithms CS1020 — CIE 1 Mar 2024",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000104"},
- {subjectId:"dbms",title:"DBMS CS1211 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000021"},
- {subjectId:"operating-systems",title:"Operating System CS1103 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000015"},
- {subjectId:"operating-systems",title:"Operating System CS1103 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000013"},
- {subjectId:"digital-circuits",title:"Digital Systems & Computer Architecture CS1101 — End-sem Jan 2026 (related, Sem 1)",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-000131"},
- {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem May 2026",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-001456"},
- {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jul 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-001136"},
- {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/paper/PAP-002188"},
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000066"},
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000014"},
+ {subjectId:"linear-algebra",title:"Linear Algebra CS1807 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000105"},
+ {subjectId:"data-structures",title:"Data Structures CS1006 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000110"},
+ {subjectId:"data-structures",title:"Data Structures CS1006 — Midterm Mar 2024",exam:"Midterm",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000142"},
+ {subjectId:"data-structures",title:"Data Structures & Algorithms CS1020 — CIE 1 Mar 2024",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000104"},
+ {subjectId:"dbms",title:"DBMS CS1211 — CIE 2 Apr 2026",exam:"CIE 2",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000021"},
+ {subjectId:"operating-systems",title:"Operating System CS1103 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000015"},
+ {subjectId:"operating-systems",title:"Operating System CS1103 — CIE 1 Mar 2025",exam:"CIE 1",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000013"},
+ {subjectId:"digital-circuits",title:"Digital Systems & Computer Architecture CS1101 — End-sem Jan 2026 (related, Sem 1)",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-000131"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem May 2026",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-001456"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jul 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-001136"},
+ {subjectId:"entrepreneurial-mindset",title:"Entrepreneurial Mindset SB5153 — End-sem Jun 2025",exam:"End-sem",url:"https://mnemos-zero.kiseki-kiroku.workers.dev/search?q=PAP-002188"},
 ];
 // PYQ-style PRACTICE (not real papers): topics seen in real RVU papers above, questions written for practice.
 const Q=(subjectId:string,q:string,options:string[],answer:number,explain:string)=>({subjectId,q,options,answer,explain});
 export const PYQ_PRACTICE = [
- Q("linear-algebra","PYQ-style: A = [[1,2],[3,4]]. Inverse of A is:",["[[-4,2],[3,-1]]", "[[-2,1],[1.5,-0.5]]", "[[4,-2],[-3,1]]", "[[1,0],[0,1]]"],1,"det = 4-6 = -2. Inverse = (1/-2)[[4,-2],[-3,1]] = [[-2,1],[1.5,-0.5]]. Forgetting 1/det gives the second option."),
- Q("linear-algebra","PYQ-style: Vectors (1,2) and (2,4): they are linearly dependent because:",["Sum is zero", "Dot product is zero", "Both are in R2", "Second = 2 x first, so one is a multiple of other"],3,"Dependent means one vector is combination of others: (2,4)=2(1,2). Dot product is 10, not zero, so not orthogonal."),
+ Q("linear-algebra","PYQ-style: A = [[1,2],[3,4]]. Inverse of A is:",["[[-2,1],[1.5,-0.5]]","[[-4,2],[3,-1]]","[[4,-2],[-3,1]]","[[1,0],[0,1]]"],0,"det = 4-6 = -2. Inverse = (1/-2)[[4,-2],[-3,1]] = [[-2,1],[1.5,-0.5]]. Forgetting 1/det gives [[4,-2],[-3,1]]."),
+ Q("linear-algebra","PYQ-style: Vectors (1,2) and (2,4): they are linearly dependent because:",["Sum is zero","Dot product is zero","Second = 2 x first, so one is a multiple of other","Both are in R2"],2,"Dependent means one vector is combination of others: (2,4)=2(1,2). Dot product is 10, not zero, so not orthogonal."),
  Q("linear-algebra","PYQ-style: A has eigenvalues 2 and 5. Trace and determinant of A are:",["Trace 7, det 10", "Trace 10, det 7", "Trace 7, det 7", "Trace 3, det 10"],0,"Trace = sum of eigenvalues = 7. Determinant = product = 10."),
  Q("linear-algebra","PYQ-style: u=(1,0), v=(0,1). Gram-Schmidt on u then v gives orthonormal set:",["(0,1) and (1,0) only after rotation", "Cannot apply", "(1,0) and (0,1) (already orthonormal)", "(1,1) and (1,-1)"],2,"u and v are already unit length and perpendicular (dot 0), so Gram-Schmidt leaves them unchanged."),
- Q("linear-algebra","PYQ-style: Set W = {(a,b,c): 2a - 5c = 11} is not a subspace because:",["It is too big", "a is real", "It has 3 variables", "Zero vector (0,0,0) does not satisfy 0 = 11"],3,"Every subspace must contain zero vector. Here 2(0)-5(0)=0, not 11, so zero vector is missing."),
- Q("linear-algebra","PYQ-style: Orthogonal complement of a plane P in R3 is:",["Same plane P", "A line perpendicular to P", "Whole R3", "Only zero vector always"],1,"Vectors perpendicular to every vector in a 2D plane form a 1D line (normal direction). Dimension: 2+1=3."),
- Q("data-structures","PYQ-style: Infix A + B * C converted to postfix is:",["A B C + *", "* + A B C", "A B + C *", "A B C * +"],3,"* has higher precedence, so B*C first: A B C * +. Left-to-right without precedence gives wrong A B + C *."),
+ Q("linear-algebra","PYQ-style: Set W = {(a,b,c): 2a - 5c = 11} is not a subspace because:",["It is too big","a is real","Zero vector (0,0,0) does not satisfy 0 = 11","It has 3 variables"],2,"Every subspace must contain zero vector. Here 2(0)-5(0)=0, not 11, so zero vector is missing."),
+ Q("linear-algebra","PYQ-style: Orthogonal complement of a plane P in R3 is:",["A line perpendicular to P","Same plane P","Whole R3","Only zero vector always"],0,"Vectors perpendicular to every vector in a 2D plane form a 1D line (normal direction). Dimension: 2+1=3."),
+ Q("data-structures","PYQ-style: Infix A + B * C converted to postfix is:",["A B C + *","* + A B C","A B C * +","A B + C *"],2,"* has higher precedence, so B*C first: A B C * +. Left-to-right without precedence gives wrong A B + C *."),
  Q("data-structures","PYQ-style: Circular queue size n, one slot kept empty. Full condition is:",["(rear+1) % n == front", "rear == n", "front == 0", "front == rear"],0,"Next rear position meeting front means full. front == rear means empty in this design."),
  Q("data-structures","PYQ-style: C: int *p = malloc(5*sizeof(int)); then p = malloc(10*sizeof(int)); without free. Problem is:",["No problem", "Stack overflow", "Memory leak: first block address lost, cannot free it", "Dangling pointer only"],2,"Reassigning p loses the only address of first block. That memory can never be freed: memory leak."),
- Q("data-structures","PYQ-style: Selection sort on [30,10,50,20]. After first pass (find minimum, swap to front), array is:",["10,20,30,50", "30,10,20,50", "20,10,50,30", "10,30,50,20"],3,"Minimum is 10 at index1. Swap with front 30: [10,30,50,20]. Only first position is fixed after one pass."),
- Q("data-structures","PYQ-style: Hash table size 7, key 29, linear probing, index 1 already occupied. Key 29 is stored at:",["Index 1", "Index 2", "Index 29", "Index 0"],1,"29 % 7 = 1, but occupied, so probe next: index 2."),
- Q("data-structures","PYQ-style: BST search for 40 in tree root 50, left 30 (right child 40), right 70. Path taken is:",["50 -> 70 -> 40", "50 -> 30 -> 40", "40 directly from root", "50 -> 30 -> 70"],1,"40 < 50 go left to 30. 40 > 30 go right to 40. Found in 3 node visits."),
+ Q("data-structures","PYQ-style: Selection sort on [30,10,50,20]. After first pass (find minimum, swap to front), array is:",["10,20,30,50","30,10,20,50","10,30,50,20","20,10,50,30"],2,"Minimum is 10 at index1. Swap with front 30: [10,30,50,20]. Only first position is fixed after one pass."),
+ Q("data-structures","PYQ-style: Hash table size 7, key 29, linear probing, index 1 already occupied. Key 29 is stored at:",["Index 2","Index 1","Index 29","Index 0"],0,"29 % 7 = 1, but occupied, so probe next: index 2."),
+ Q("data-structures","PYQ-style: BST search for 40 in tree root 50, left 30 (right child 40), right 70. Path taken is:",["50 -> 30 -> 40","50 -> 70 -> 40","40 directly from root","50 -> 30 -> 70"],0,"40 < 50 go left to 30. 40 > 30 go right to 40. Found in 3 node visits."),
  Q("dbms","PYQ-style: Table students has 100 rows. DELETE FROM students; vs DROP TABLE students;",["DELETE removes rows, table stays; DROP removes table structure also", "DROP removes rows only", "DELETE needs WHERE always", "Both remove table"],0,"DELETE without WHERE removes all rows but keeps empty table. DROP removes table definition itself."),
  Q("dbms","PYQ-style: Foreign key in Enrolment(student_id) references Student(id). Inserting student_id 999 when no such student exists will:",["Delete Student table", "Succeed always", "Fail: referential integrity violation", "Create student automatically"],2,"Foreign key value must match an existing primary key in parent table, else DBMS rejects insert."),
- Q("dbms","PYQ-style: Relation with FDs A->B, A->C, B->C. Which FD is redundant (can be removed)?",["B->C", "None", "A->B", "A->C"],3,"A->B and B->C together give A->C by transitivity, so A->C is redundant in minimal cover."),
- Q("dbms","PYQ-style: Students marks 90, 70, 80 in course 1; 60 in course 2. AVG per course with HAVING AVG > 75 returns:",["No course", "Course 1 only (avg 80)", "Both courses", "Course 2 only"],1,"Course1 avg = (90+70+80)/3 = 80 > 75 passes. Course2 avg 60 fails HAVING."),
+ Q("dbms","PYQ-style: Relation with FDs A->B, A->C, B->C. Which FD is redundant (can be removed)?",["B->C","None","A->C","A->B"],2,"A->B and B->C together give A->C by transitivity, so A->C is redundant in minimal cover."),
+ Q("dbms","PYQ-style: Students marks 90, 70, 80 in course 1; 60 in course 2. AVG per course with HAVING AVG > 75 returns:",["Course 1 only (avg 80)","No course","Both courses","Course 2 only"],0,"Course1 avg = (90+70+80)/3 = 80 > 75 passes. Course2 avg 60 fails HAVING."),
  Q("dbms","PYQ-style: Transaction T1 updates row, not yet committed. T2 reads that row and sees new value. This is:",["Lost update", "Dirty read", "Deadlock", "Serial schedule"],1,"Reading uncommitted data is dirty read. If T1 rolls back, T2 used data that never officially existed."),
  Q("dbms","PYQ-style: INNER JOIN students-courses returns 5 rows. Students table has 6 rows, one student has NULL course. LEFT JOIN (students left) returns:",["4 rows", "11 rows", "5 rows", "6 rows"],3,"Left join keeps all 6 students; the NULL-course student appears with NULL course columns. Inner join dropped that student: 5."),
  Q("operating-systems","PYQ-style: SJF (non-preemptive), all arrive at 0, bursts P1=8, P2=4, P3=2. Order and average waiting time:",["P3,P1,P2; avg 4", "P1,P2,P3; avg 6.67", "P3,P2,P1; avg 2.67", "P2,P3,P1; avg 3.33"],2,"Shortest first: P3 (wait 0), P2 (wait 2), P1 (wait 6). Average = 8/3 = 2.67."),

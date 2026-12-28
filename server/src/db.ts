@@ -131,6 +131,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_hackathon_one_scored
   ON hackathon_attempts (user_id, mode, week_key) WHERE scored = 1;
 CREATE INDEX IF NOT EXISTS idx_hackathon_leaderboard
   ON hackathon_attempts (mode, week_key, scored, score);
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  subject_key TEXT NOT NULL,
+  question_keys TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  submitted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON quiz_attempts (user_id, kind, created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON auth_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON lesson_progress (user_id);
 `;

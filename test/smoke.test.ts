@@ -17,7 +17,7 @@ const handle = createApp(db);
 const req = (path: string, opts: any = {}, cookie = "") =>
   handle(new Request(`http://test${path}`, {
     method: opts.method || (opts.body ? "POST" : "GET"),
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers: { "content-type": "application/json", ...(opts.headers || {}), ...(cookie ? { cookie } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   }));
 const cookieOf = (res: Response) => (res.headers.get("set-cookie") || "").split(";")[0];
@@ -50,10 +50,20 @@ check("hard quiz: overall each letter used 15-25 times",
 let res = await req("/healthz");
 check("health ok", res.status === 200 && (await res.json()).ok === true);
 res = await req("/api/content");
-const content = await res.json();
-check("content API subjects", content.subjects.length === 10);
-check("new subjects present with note+5 modules+quiz+flashcards", ["engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>{const s=content.subjects.find((x:any)=>x.id===id);return s&&s.note&&s.modules.length===5&&s.quiz.length===8&&s.flashcards.length===8;}));
-check("quiz answers not leaked", content.subjects.every((s: any) => s.quiz.every((q: any) => q.answer === undefined)));
+check("content API login-only: unauthenticated GET 401", res.status === 401, `got ${res.status}`);
+res = await req("/api/content", { method: "HEAD" });
+check("content API login-only: unauthenticated HEAD 401", res.status === 401, `got ${res.status}`);
+res = await req("/api/notes/data-structures.pdf");
+check("notes PDF login-only: unauthenticated GET 401, no PDF", res.status === 401 && !(await res.text()).startsWith("%PDF"));
+res = await req("/api/notes/data-structures.pdf", { method: "HEAD" });
+check("notes PDF login-only: unauthenticated HEAD 401", res.status === 401, `got ${res.status}`);
+res = await req("/api/public-meta");
+const meta = await res.json();
+check("public meta: 10 subjects for landing, no lessons/quiz/answers",
+  meta.subjects.length === 10 && meta.subjects.every((x:any)=>x.modules.every((m:any)=>m.summary===undefined && m.concepts===undefined) && x.quiz===undefined) &&
+  meta.labs.length === 0 && meta.videos.length === 0);
+check("security headers on API", (res.headers.get("content-security-policy")||"").includes("youtube-nocookie") &&
+  res.headers.get("x-content-type-options") === "nosniff" && res.headers.get("x-frame-options") === "DENY");
 
 // Register user A
 res = await req("/api/auth/register", { body: { name: "Test One", email: "one@example.com", password: "password123", paceHours: 2 } });
@@ -92,10 +102,19 @@ res = await req("/api/quiz", { body: { subjectId: "data-structures", answers } }
 const quiz = await res.json();
 check("quiz all-correct score", quiz.score === 8 && quiz.total === 8, JSON.stringify(quiz.score));
 
-// Daily challenge
-res = await req("/api/daily", { body: { answers: [{ subjectId: "dbms", qIndex: 0, choice: SUBJECTS.find((s: any) => s.id === "dbms").quiz[0].answer }] } }, cookieA);
+// Daily challenge: server-issued set, scored against issued questions only
+res = await req("/api/daily/start", { body: {} }, cookieA);
+const dailyStart = await res.json();
+check("daily start issues 5 questions, no answers",
+  dailyStart.questions.length === 5 && dailyStart.questions.every((q:any)=>q.answer===undefined) && !!dailyStart.attemptId);
+res = await req("/api/daily", { body: { answers: [{ subjectId: "dbms", qIndex: 0, choice: 0 }] } }, cookieA);
+check("daily submit without server attempt rejected (no XP farming)", res.status === 400, `got ${res.status}`);
+const dailyAnswers = dailyStart.questions.map((q:any)=>({ choice: SUBJECTS.find((x:any)=>x.id===q.subjectId).quiz[q.qIndex].answer }));
+res = await req("/api/daily", { body: { attemptId: dailyStart.attemptId, answers: dailyAnswers } }, cookieA);
 const daily = await res.json();
-check("daily challenge scored", daily.correct === 1 && !!daily.dailyDone);
+check("daily challenge scored 5/5 from issued set", daily.correct === 5 && daily.total === 5 && !!daily.dailyDone);
+res = await req("/api/daily", { body: { attemptId: dailyStart.attemptId, answers: dailyAnswers } }, cookieA);
+check("daily attempt cannot be submitted twice", res.status === 400, `got ${res.status}`);
 
 // Two-user isolation
 res = await req("/api/auth/register", { body: { name: "Test Two", email: "two@example.com", password: "password456", paceHours: 1 } });
@@ -133,8 +152,11 @@ check("logout invalidates session", res.status === 401);
 
 
 // --- New features ---
-res = await req("/api/content");
+res = await req("/api/content", {}, cookieB);
 const c2 = await res.json();
+check("content API subjects when logged in", c2.subjects.length === 10);
+check("new subjects present with note+5 modules+quiz+flashcards", ["engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>{const s=c2.subjects.find((x:any)=>x.id===id);return s&&s.note&&s.modules.length===5&&s.quiz.length===8&&s.flashcards.length===8;}));
+check("quiz answers not leaked", c2.subjects.every((s: any) => s.quiz.every((q: any) => q.answer === undefined)));
 check("12 videos, 2 per main subject (new subjects: none unverified)", c2.videos.length===12 && SUBJECTS.slice(0,6).every((s:any)=>c2.videos.filter((v:any)=>v.subjectId===s.id).length===2));
 check("video ids valid format", c2.videos.every((v:any)=>/^[A-Za-z0-9_-]{11}$/.test(v.youtubeId)));
 const clientJs = await Bun.file(new URL("../client/app.js", import.meta.url)).text();
@@ -153,7 +175,7 @@ const NOTES_PAGES: Record<string, number> = { "linear-algebra": 17, "data-struct
   "engineering-explorations": 14, "exploring-science": 15, "constitution-ethics": 14, "yoga-wellbeing": 14 };
 const notesInfo: string[] = [];
 for (const sub of SUBJECTS) {
-  res = await req(`/api/notes/${sub.id}.pdf`);
+  res = await req(`/api/notes/${sub.id}.pdf`, {}, cookieB);
   const pdf = await res.text();
   const text = pdfPlainText(pdf);
   const pages = (pdf.match(/\/Type \/Page[^s]/g) || []).length;
@@ -206,7 +228,7 @@ console.log("notes pdfs:", notesInfo.join(" | "));
   check("client lesson renders Algorithm/Example Code/Output only when present",
     clientJs.includes("c.algorithm ?") && clientJs.includes("<b>Algorithm</b>") &&
     clientJs.includes("Example Code (C)") && clientJs.includes("<b>Output</b>"));
-  res = await req("/api/notes/data-structures.pdf");
+  res = await req("/api/notes/data-structures.pdf", {}, cookieB);
   const dsPdfText = pdfPlainText(await res.text());
   check("DS notes PDF: Algorithm + Example Code + Output for all 25 concepts",
     (dsPdfText.match(/Example Code \(C\)/g) || []).length === 25 &&
@@ -216,7 +238,7 @@ console.log("notes pdfs:", notesInfo.join(" | "));
     dsPdfText.includes("Root: 50, Left: 30, Right: 70") &&
     dsPdfText.includes("KWL Chart - Data Structures"));
 }
-res = await req("/api/notes/nope-subject.pdf");
+res = await req("/api/notes/nope-subject.pdf", {}, cookieB);
 check("notes pdf unknown subject 404", res.status === 404 && (await res.json()).ok === false);
 res = await req("/api/notes.pdf");
 const oldNotes = await res.json();
@@ -298,14 +320,16 @@ check("kwl exactly 2000 chars accepted", res.status === 200, `got ${res.status}`
 const cookieC = cookieOf(await req("/api/auth/login",{body:{email:"two@example.com",password:"password456"}}));
 res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
 const tut = await res.json();
-check("tutor offline answer", res.status===200 && tut.mode==="offline" && tut.answer.includes("det(A"), JSON.stringify(tut));
+check("tutor offline answer, quota not burned", res.status===200 && tut.mode==="offline" && tut.answer.includes("det(A") && tut.usedToday===0, JSON.stringify(tut));
 res = await req("/api/tutor",{body:{question:"stack vs queue"}},cookieC);
 check("tutor stack answer", (await res.json()).answer.includes("LIFO"));
 res = await req("/api/mock/start",{body:{}},cookieC);
 const mockStart = await res.json();
 check("mock 20 fresh questions no answers", mockStart.questions.length===20 && mockStart.questions.every((q:any)=>q.answer===undefined));
-const mockItems = mockStart.questions.map((q:any)=>({subjectId:q.subjectId,qIndex:q.qIndex,choice:SUBJECTS.find((s:any)=>s.id===q.subjectId).quiz[q.qIndex].answer}));
-res = await req("/api/mock/submit",{body:{subjectId:"all",items:mockItems}},cookieC);
+res = await req("/api/mock/submit",{body:{items:[{choice:0}]}},cookieC);
+check("mock submit without server attempt rejected (1-question farming)", res.status===400, `got ${res.status}`);
+const mockItems = mockStart.questions.map((q:any)=>({choice:SUBJECTS.find((s:any)=>s.id===q.subjectId).quiz[q.qIndex].answer}));
+res = await req("/api/mock/submit",{body:{attemptId:mockStart.attemptId,items:mockItems}},cookieC);
 const mockRes = await res.json();
 check("mock 100% pass 80 rule", mockRes.percent===100 && mockRes.passed===true);
 res = await req("/api/code/check",{body:{challengeId:"sql-select",code:"SELECT name, marks FROM students WHERE marks > 80;"}},cookieC);
@@ -353,13 +377,15 @@ check("client coding UI shows steps+output checked, your/expected output",
   !clientJs.includes("Expected output idea") && clientJs.includes("Your output:") && clientJs.includes("r.output"));
 
 
-check("pyq links real archive urls", Array.isArray(c2.pyqLinks) && c2.pyqLinks.length>=10 && c2.pyqLinks.every((p:any)=>p.url.startsWith("https://mnemos-zero.kiseki-kiroku.workers.dev/paper/")));
+check("pyq links archive search urls (paper routes 404 on archive)", Array.isArray(c2.pyqLinks) && c2.pyqLinks.length===13 && c2.pyqLinks.every((p:any)=>/^https:\/\/mnemos-zero\.kiseki-kiroku\.workers\.dev\/search\?q=PAP-\d+$/.test(p.url)) && c2.pyqArchive.endsWith("/search?sem=2"));
 res = await req("/api/pyq/start",{body:{subjectId:"linear-algebra"}},cookieC);
 const pyqStart = await res.json();
 check("pyq practice subject questions no answers", pyqStart.questions.length===6 && pyqStart.questions.every((q:any)=>q.answer===undefined && q.subjectId==="linear-algebra"));
 const { PYQ_PRACTICE } = await import("../server/src/features");
-const pyqItems = pyqStart.questions.map((q:any)=>({qIndex:q.qIndex,choice:PYQ_PRACTICE[q.qIndex].answer}));
-res = await req("/api/pyq/submit",{body:{subjectId:"linear-algebra",items:pyqItems}},cookieC);
+res = await req("/api/pyq/submit",{body:{items:[{choice:0}]}},cookieC);
+check("pyq submit without server attempt rejected (farming)", res.status===400, `got ${res.status}`);
+const pyqItems = pyqStart.questions.map((q:any)=>({choice:PYQ_PRACTICE[q.qIndex].answer}));
+res = await req("/api/pyq/submit",{body:{attemptId:pyqStart.attemptId,items:pyqItems}},cookieC);
 const pyqRes = await res.json();
 check("pyq practice 100% pass 80 rule + explanations", pyqRes.percent===100 && pyqRes.passed===true && pyqRes.results.every((r:any)=>r.explain));
 check("hard PYQ: 6 per subject, 60 total, PYQ-style labelled", PYQ_PRACTICE.length===60 &&
@@ -368,8 +394,8 @@ check("hard PYQ: 6 per subject, 60 total, PYQ-style labelled", PYQ_PRACTICE.leng
 check("hard PYQ: 4 unique options, valid answer, explanation, no dup per subject",
   PYQ_PRACTICE.every((q:any)=>new Set(q.options).size===4 && q.answer>=0 && q.answer<=3 && q.explain.length>=30) &&
   SUBJECTS.every((s:any)=>{const qs=PYQ_PRACTICE.filter((q:any)=>q.subjectId===s.id);return new Set(qs.map((q:any)=>q.q)).size===qs.length;}));
-check("hard PYQ: answer positions not degenerate (overall each letter >=8)",
-  ansDist(PYQ_PRACTICE).every((n:number)=>n>=8), JSON.stringify(ansDist(PYQ_PRACTICE)));
+check("hard PYQ: answer positions balanced 15 each letter",
+  ansDist(PYQ_PRACTICE).every((n:number)=>n===15), JSON.stringify(ansDist(PYQ_PRACTICE)));
 check("client hard quiz wording on quiz/mock/pyq pages",
   clientJs.includes("Hard Quiz — application and calculation questions. Take your time.") &&
   clientJs.includes("Hard exam-level questions"));
@@ -917,6 +943,60 @@ check("client pro editor blank from-scratch + admin reset UI",
   clientJs.includes("Reset Hackathon Attempt (admin only)") &&
   clientJs.includes("hackResetOwn-pro") &&
   clientJs.includes("/api/admin/hackathon/reset"));
+
+// --- 2026-12-28 bug-hunt fixes ---
+// Recovery-code regeneration needs password
+res = await req("/api/auth/recovery/regenerate", { body: {} }, cookieC);
+check("recovery regenerate without password rejected", res.status === 401, `got ${res.status}`);
+res = await req("/api/auth/recovery/regenerate", { body: { password: "wrong-password" } }, cookieC);
+check("recovery regenerate wrong password rejected", res.status === 401, `got ${res.status}`);
+res = await req("/api/auth/recovery/regenerate", { body: { password: "password456" } }, cookieC);
+check("recovery regenerate with password works", res.status === 200 && !!(await res.json()).recoveryCode);
+// Mock subject mode honest count (8, not 20) + wrong answers fail, no pass XP
+res = await req("/api/mock/start", { body: { subjectId: "dbms" } }, cookieC);
+const mockSubj = await res.json();
+check("mock subject mode issues 8 questions", mockSubj.questions.length === 8 && mockSubj.total === 8);
+const xpBeforeWrongMock = (await (await req("/api/me", {}, cookieC)).json()).xp;
+res = await req("/api/mock/submit", { body: { attemptId: mockSubj.attemptId,
+  items: mockSubj.questions.map((q:any)=>({ choice: (SUBJECTS.find((x:any)=>x.id===q.subjectId).quiz[q.qIndex].answer + 1) % 4 })) } }, cookieC);
+const wrongMock = await res.json();
+check("mock all-wrong fails 80% rule, no XP", wrongMock.score === 0 && wrongMock.passed === false && wrongMock.xp === xpBeforeWrongMock);
+// Daily 0-correct gives no XP (fresh user)
+res = await req("/api/auth/register", { body: { name: "Daily Zero", email: "dailyzero@example.com", password: "password123" },
+  headers: { "x-forwarded-for": "203.0.113.50" } });
+const cookieDZ = cookieOf(res);
+res = await req("/api/daily/start", { body: {} }, cookieDZ);
+const dzStart = await res.json();
+res = await req("/api/daily", { body: { attemptId: dzStart.attemptId,
+  answers: dzStart.questions.map((q:any)=>({ choice: (SUBJECTS.find((x:any)=>x.id===q.subjectId).quiz[q.qIndex].answer + 1) % 4 })) } }, cookieDZ);
+const dz = await res.json();
+check("daily 0-correct: scored, no XP", dz.correct === 0 && dz.xp === 0, JSON.stringify({ correct: dz.correct, xp: dz.xp }));
+// Registration rate limit per IP (10/hour) with a fresh IP
+let rateStatus = 0;
+for (let i = 0; i < 11; i++) {
+  res = await req("/api/auth/register", { body: { name: `Spam ${i}`, email: `spam${i}@example.com`, password: "password123" },
+    headers: { "x-forwarded-for": "203.0.113.99" } });
+  rateStatus = res.status;
+}
+check("registration rate limit: 11th signup from same IP in an hour is 429", rateStatus === 429, `got ${rateStatus}`);
+// Size caps
+res = await req("/api/auth/register", { body: { name: "x".repeat(81), email: "longname@example.com", password: "password123" },
+  headers: { "x-forwarded-for": "203.0.113.51" } });
+check("register name over 80 chars rejected", res.status === 400, `got ${res.status}`);
+res = await req("/api/code/check", { body: { challengeId: "ds-stack", code: "x".repeat(20001) } }, cookieC);
+check("code submission over 20000 chars rejected", res.status === 400, `got ${res.status}`);
+// Client: login-only content boot, notes auth message, tutor badge, honest counts
+check("client loads public-meta logged-out, full content after login",
+  clientJs.includes("/api/public-meta") && clientJs.includes("loadContent") &&
+  !clientJs.includes('CONTENT = await api("/api/content");\n  await loadMe();'));
+check("client notes download: auth error message, no 90s retry on 401",
+  clientJs.includes("notes-login-required") && clientJs.includes("Please login again, then tap download"));
+check("client tutor badge neutral before first answer",
+  clientJs.includes("🤖 Tutor ready") && !clientJs.includes('class="pill">📚 Offline tutor</span>'));
+check("client mock/pyq honest question counts",
+  clientJs.includes("One subject: 8 questions") && clientJs.includes("One subject: 6 questions"));
+check("client recovery regenerate asks password",
+  clientJs.includes("regenPw") && clientJs.includes("Your password (to make a new recovery code)"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,6 @@
 // Text Books and Reference Books extracted verbatim from the syllabus PDFs.
-// Legal links only, verified 2026-12-24: publisher page, author-official free
+// Legal links only, verified 2026-12-24 (dead publisher/library links replaced
+// 2026-12-28 with WorldCat library search by ISBN/title): publisher page, author-official free
 // PDF, or library catalogue/borrow record. No pirated PDF sites. Books with
 // no verified legal link have no link; the UI says "Search in college library".
 export type RefBook = { title: string; link?: string; linkType?: "Free PDF" | "Publisher" | "Library" };
@@ -130,8 +131,8 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
     "textBooks": [
       {
         "title": "M. Morris Mano, Digital Logic and Computer Design, Pearson Education, 2022, ISBN: 978-0132145107.",
-        "link": "https://pearsoned.co.in/web/books/9789332542525_Digital-Logic-and-Computer-Design_M-Morris-Mano.aspx",
-        "linkType": "Publisher"
+        "link": "https://search.worldcat.org/search?q=bn%3A9780132145107",
+        "linkType": "Library"
       },
       {
         "title": "Thomas L Floyd, Digital Fundamentals, Pearson, 11th Edition, 2015, ISBN: 978-0132737968.",
@@ -140,8 +141,8 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
       },
       {
         "title": "Muhammad Ali Mazidi, The 8051 Microcontroller and Embedded Systems: Using Assembly and C, Pearson, 2nd Edition, 2006, ISBN: 978-0131194021.",
-        "link": "https://www.pearsoned.co.in/web/books/9788131710265_The-8051-Microcontroller-and-Embedded-Systems-Using-Assembly-and-C_Muhammad-Ali-Mazidi.aspx",
-        "linkType": "Publisher"
+        "link": "https://search.worldcat.org/search?q=bn%3A9780131194021",
+        "linkType": "Library"
       }
     ],
     "referenceBooks": [
@@ -226,8 +227,8 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
       },
       {
         "title": "S. O. Pillai, Solid State Physics. New Delhi, India: New Age International (P) Ltd., 2015. ISBN: 978-8122436976.",
-        "link": "https://newagepublishers.com/servlet/nagetbiblio?bno=001084",
-        "linkType": "Publisher"
+        "link": "https://search.worldcat.org/search?q=bn%3A9788122436976",
+        "linkType": "Library"
       }
     ],
     "referenceBooks": [
@@ -267,7 +268,7 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
     "textBooks": [
       {
         "title": "D. D. Basu, Introduction to the Constitution of India, 27th ed. Haryana, India: LexisNexis, 2024.",
-        "link": "https://opac.sfit.co.in/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=22472",
+        "link": "https://search.worldcat.org/search?q=ti%3AIntroduction+to+the+Constitution+of+India+Basu",
         "linkType": "Library"
       }
     ],
@@ -287,8 +288,8 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
       },
       {
         "title": "R. S. Naagarazan, Professional Ethics and Human Values. New Delhi, India: New Age International Publishers.",
-        "link": "https://newagepublishers.com/servlet/nagetbiblio?bno=001314",
-        "linkType": "Publisher"
+        "link": "https://search.worldcat.org/search?q=ti%3AProfessional+Ethics+and+Human+Values+Naagarazan",
+        "linkType": "Library"
       },
       {
         "title": "N. Hasnain, Indian Society and Culture: Continuity and Change. New Delhi, India: Jawahar Publishers.",
@@ -311,7 +312,7 @@ export const REFERENCES: Record<string, { textBooks: RefBook[]; referenceBooks: 
       },
       {
         "title": "Saraswathi, S. S. (2002). Asana pranayama mudra bandha (12th ed.). Yoga Publications Trust, Bihar School of Yoga. ISBN 978-81-86336-14-4",
-        "link": "https://libserv.iitk.ac.in/cgi-bin/koha/opac-MARCdetail.pl?biblionumber=566478",
+        "link": "https://search.worldcat.org/search?q=bn%3A9788186336144",
         "linkType": "Library"
       },
       {

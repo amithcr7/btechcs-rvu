@@ -68,8 +68,8 @@ while [ $count -le 3 ]; do
   count=$((count + 1))
 done
 echo "Program finished"`,
-    sampleInput: "Enter your name: Amith\nEnter marks (0-100): 72\nEnter choice: 3",
-    sampleOutput: "Hello Amith\nResult: PASS\nMenu: 1=Date  2=Files  3=Numbers 1 to 5\nNumber 1\nNumber 2\nNumber 3\nNumber 4\nNumber 5\nWhile loop:\nCount 1\nCount 2\nCount 3\nProgram finished",
+    sampleInput: "Enter your name: Asha\nEnter marks (0-100): 72\nEnter choice: 3",
+    sampleOutput: "Hello Asha\nResult: PASS\nMenu: 1=Date  2=Files  3=Numbers 1 to 5\nNumber 1\nNumber 2\nNumber 3\nNumber 4\nNumber 5\nWhile loop:\nCount 1\nCount 2\nCount 3\nProgram finished",
     explanation: ["read takes input. $name means value stored in name.", "if checks condition. -ge means greater than or equal.", "case is easy menu choice, like switch in C.", "for and while repeat work. count increases to stop loop."],
   },
   "operating-systems:3": {

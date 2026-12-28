@@ -1,5 +1,5 @@
 const app = document.getElementById("app");
-let CONTENT = null, ME = null;
+let CONTENT = null, ME = null, PUBLIC_META = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Owner account badge. The server decides master status (ADMIN_EMAILS) and
 // sends isMaster/role; the client only renders the badge from that flag.
@@ -39,6 +39,7 @@ async function fetchNotesPdf(url, onStatus, deps = {}) {
       try {
         res = await fetchFn(url, { headers: { accept: "application/pdf" }, cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
       } finally { if (timer) clearTimeout(timer); }
+      if (res.status === 401 || res.status === 403) throw new Error("notes-login-required");
       const ct = (res.headers && res.headers.get ? res.headers.get("content-type") : "") || "";
       if (res.ok && ct.toLowerCase().includes("application/pdf")) {
         const blob = await res.blob();
@@ -46,7 +47,10 @@ async function fetchNotesPdf(url, onStatus, deps = {}) {
         if (head === "%PDF") return blob;
       }
       // 502/503/HTML wake page or non-PDF: do not save, wait and retry.
-    } catch (e) { /* network error / timeout while waking: retry below */ }
+    } catch (e) {
+      if (e && e.message === "notes-login-required") throw e;
+      /* network error / timeout while waking: retry below */
+    }
     if (now() >= deadline) throw new Error("notes-download-timeout");
     if (onStatus) onStatus("Server waking up... please wait, do not tap again");
     await sleep(3000);
@@ -91,7 +95,9 @@ document.addEventListener("click", async (e) => {
     link.textContent = "✅ Downloaded";
     await new Promise((r) => setTimeout(r, 2500));
   } catch (err) {
-    msg.textContent = "Server did not wake up. Please wait 1 minute and tap download again.";
+    msg.textContent = err && err.message === "notes-login-required"
+      ? "Please login again, then tap download. Notes are for logged-in students only."
+      : "Server did not wake up. Please wait 1 minute and tap download again.";
   } finally {
     link.textContent = originalText;
     link.removeAttribute("aria-disabled");
@@ -188,7 +194,7 @@ function authView(mode = "login") {
           try {
             const r2 = await post("/api/auth/login/totp", { challengeToken: r.challengeToken, code: document.getElementById("totpCode").value });
             if (r2.recoveryCode) sessionStorage.setItem("recoveryCode", r2.recoveryCode);
-            await loadMe(); location.hash = "#/"; route(); renderTutor();
+            await loadMe(); await loadContent(); location.hash = "#/"; route(); renderTutor();
           } catch (ex2) { document.getElementById("totpMsg").innerHTML = `<div class="error">${esc(ex2.message)}</div>`; }
         };
         return;
@@ -196,7 +202,7 @@ function authView(mode = "login") {
       if (isReg && r.recoveryCode) {
         sessionStorage.setItem("recoveryCode", r.recoveryCode);
       }
-      await loadMe(); location.hash = "#/"; route(); renderTutor();
+      await loadMe(); await loadContent(); location.hash = "#/"; route(); renderTutor();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
 }
@@ -214,14 +220,14 @@ function verifyEmailView() {
   document.getElementById("verifyGo").onclick = async () => {
     try {
       ME = { ...ME, ...(await post("/api/auth/email/verify", { code: document.getElementById("verifyCode").value })) };
-      renderDrawer(); location.hash = "#/"; route();
+      await loadContent(); renderDrawer(); location.hash = "#/"; route();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
   document.getElementById("verifyResend").onclick = async () => {
     try { const r = await post("/api/auth/email/resend"); msg.innerHTML = `<div class="success">${esc(r.message)}</div>`; }
     catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
-  document.getElementById("verifyLogout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
+  document.getElementById("verifyLogout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); location.hash = "#/login"; route(); };
 }
 
 function homeView() {
@@ -398,20 +404,19 @@ function flashcardsView(id) {
   document.getElementById("fcShuffle").onclick = () => { cards.sort(() => Math.random() - 0.5); idx = 0; flipped = false; draw(); };
 }
 
-function dailyView() {
-  const seedText = new Date().toISOString().slice(0, 10);
-  let seed = [...seedText].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
-  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  const pool = CONTENT.subjects.flatMap((s) => s.quiz.map((q, qIndex) => ({ s, q, qIndex })));
-  const picks = [];
-  while (picks.length < 5) { const p = pool[Math.floor(rand() * pool.length)]; if (!picks.includes(p)) picks.push(p); }
-  const answers = new Array(5).fill(null);
+async function dailyView() {
+  app.innerHTML = `<h1>⚡ Daily Challenge</h1><p class="muted">Loading today's 5 questions...</p>`;
+  let start;
+  try { start = await post("/api/daily/start"); }
+  catch (e) { app.innerHTML = `<h1>⚡ Daily Challenge</h1><div class="error">${esc(e.message)}</div>`; return; }
+  const picks = start.questions;
+  const answers = new Array(picks.length).fill(null);
   app.innerHTML = `<h1>⚡ Daily Challenge</h1><p class="muted">5 hard questions from all subjects. Application and calculation — take your time. +20 XP once a day. ${ME.dailyDone ? `Already done today: ${ME.dailyDone.correct}/${ME.dailyDone.total} ✅ (practice again for fun, no extra XP)` : ""}</p><div id="dailyBox"></div>
   <button class="btn" id="submitDaily">Submit</button><div id="dailyMsg"></div>`;
   const box = document.getElementById("dailyBox");
   function draw(results) {
-    box.innerHTML = picks.map((p, qi) => `<div class="card" style="margin:12px 0"><span class="pill">${p.s.icon} ${esc(p.s.name)}</span><br><b>Q${qi + 1}. ${esc(p.q.q)}</b>
-    ${p.q.options.map((o, oi) => `<button class="option ${answers[qi] === oi ? "selected" : ""} ${results ? (results[qi].answer === oi ? "correct" : answers[qi] === oi ? "wrong" : "") : ""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
+    box.innerHTML = picks.map((p, qi) => `<div class="card" style="margin:12px 0"><span class="pill">${p.subjectIcon || ""} ${esc(p.subjectName)}</span><br><b>Q${qi + 1}. ${esc(p.q)}</b>
+    ${p.options.map((o, oi) => `<button class="option ${answers[qi] === oi ? "selected" : ""} ${results ? (results[qi].answer === oi ? "correct" : answers[qi] === oi ? "wrong" : "") : ""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
     ${results ? `<p>${results[qi].correct ? "✅ Correct" : "❌ Wrong"} — ${esc(results[qi].explain)}</p>` : ""}</div>`).join("");
     box.querySelectorAll(".option").forEach((b) => b.onclick = () => { if (!results) { answers[+b.dataset.q] = +b.dataset.o; draw(); } });
   }
@@ -419,7 +424,7 @@ function dailyView() {
   document.getElementById("submitDaily").onclick = async () => {
     if (answers.includes(null)) { document.getElementById("dailyMsg").innerHTML = `<div class="error">Answer all 5 questions first.</div>`; return; }
     try {
-      const r = await post("/api/daily", { answers: picks.map((p, i) => ({ subjectId: p.s.id, qIndex: p.qIndex, choice: answers[i] })) });
+      const r = await post("/api/daily", { attemptId: start.attemptId, answers: answers.map((choice) => ({ choice })) });
       ME = { ...ME, ...r }; renderDrawer(); draw(r.results);
       document.getElementById("dailyMsg").innerHTML = `<div class="success">Score: <b>${r.correct}/${r.total}</b> · Streak 🔥 ${ME.streak} days</div>`;
     } catch (e) { document.getElementById("dailyMsg").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
@@ -460,6 +465,7 @@ function profileView() {
   <button class="btn" id="saveProfile">Save Settings</button>
   <hr style="border-color:var(--border)">
   <h3>Recovery Code</h3><p class="muted">Used to reset password if you forget it. Making a new code cancels the old code.</p>
+  <label>Your password (to make a new recovery code)</label><input id="regenPw" type="password">
   <button class="btn secondary" id="regen">Make New Recovery Code</button>
   <hr style="border-color:var(--border)">
   <h3>📧 Email Verification</h3>
@@ -480,8 +486,10 @@ function profileView() {
     msg.innerHTML = `<div class="success">Saved ✅</div>`; renderDrawer();
   };
   document.getElementById("regen").onclick = async () => {
-    const r = await post("/api/auth/recovery/regenerate");
-    msg.innerHTML = `<div class="success">New recovery code: <code>${esc(r.recoveryCode)}</code><br>Save it safely now. Old code will not work.</div>`;
+    try {
+      const r = await post("/api/auth/recovery/regenerate", { password: document.getElementById("regenPw").value });
+      msg.innerHTML = `<div class="success">New recovery code: <code>${esc(r.recoveryCode)}</code><br>Save it safely now. Old code will not work.</div>`;
+    } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
   const resendBtn = document.getElementById("resendVerify");
   if (resendBtn) resendBtn.onclick = async () => {
@@ -514,7 +522,7 @@ function profileView() {
       msg.innerHTML = `<div class="success">2FA is OFF.</div>`; profileView();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
-  document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; renderDrawer(); location.hash = "#/login"; route(); };
+  document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); location.hash = "#/login"; route(); };
 }
 
 
@@ -527,16 +535,16 @@ function videosView(){
   document.getElementById("vq").oninput=draw;draw();
 }
 function mockView(){
-  let questions=[],answers=[],seen=JSON.parse(sessionStorage.getItem("mockSeen")||"[]");
+  let questions=[],answers=[],attemptId=null,seen=JSON.parse(sessionStorage.getItem("mockSeen")||"[]");
   app.innerHTML=`<h1>📄 Mock Test — CIE + SEE Style</h1>
   <div class="card"><p><b>Practice mock only.</b> These are practice questions in CIE+SEE style, <b>not real previous papers</b>.</p>
-  <p>Hard questions — application and calculation. Take your time.</p><p>20 questions · Pass = <b>80%</b> · Fresh questions on retry · +100 XP once a day per type when you pass</p>
+  <p>Hard questions — application and calculation. Take your time.</p><p>All Subjects: 20 questions · One subject: 8 questions (CIE style) · Pass = <b>80%</b> · Fresh questions on retry · +100 XP once a day per type when you pass</p>
   <label>Choose</label><select id="mockSubject"><option value="">All Subjects (SEE style)</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)} (CIE style)</option>`).join("")}</select>
   <button class="btn" id="mockStart">Start Mock Test</button><div id="mockMsg"></div></div><div id="mockBox"></div>`;
   document.getElementById("mockStart").onclick=async()=>{
     const subjectId=document.getElementById("mockSubject").value;
     const r=await post("/api/mock/start",{subjectId:subjectId||undefined,exclude:seen});
-    questions=r.questions;answers=new Array(questions.length).fill(null);
+    attemptId=r.attemptId;questions=r.questions;answers=new Array(questions.length).fill(null);
     seen=[...seen,...questions.map(q=>q.subjectId+":"+q.qIndex)];sessionStorage.setItem("mockSeen",JSON.stringify(seen.slice(-40)));
     drawMock();
   };
@@ -550,7 +558,7 @@ function mockView(){
     const sub=document.getElementById("mockSubmit");
     if(sub)sub.onclick=async()=>{
       if(answers.includes(null)){document.getElementById("mockMsg").innerHTML=`<div class="error">Answer all questions first.</div>`;return}
-      const r=await post("/api/mock/submit",{subjectId:document.getElementById("mockSubject").value||"all",items:questions.map((q,i)=>({subjectId:q.subjectId,qIndex:q.qIndex,choice:answers[i]}))});
+      const r=await post("/api/mock/submit",{attemptId,items:answers.map((choice)=>({choice}))});
       ME={...ME,...r};renderDrawer();
       document.getElementById("mockMsg").innerHTML=`<div class="${r.passed?"success":"error"}">Score <b>${r.score}/${r.total} (${r.percent}%)</b> — ${r.passed?"🎉 PASS (80%+) +100 XP":"Not pass yet. Need 80%. Revise wrong answers, retry fresh questions."}</div>`;
       drawMock(r.results);window.scrollTo(0,0);
@@ -559,18 +567,18 @@ function mockView(){
 }
 
 function pyqView(){
-  let questions=[],answers=[],seen=JSON.parse(sessionStorage.getItem("pyqSeen")||"[]");
+  let questions=[],answers=[],attemptId=null,seen=JSON.parse(sessionStorage.getItem("pyqSeen")||"[]");
   app.innerHTML=`<h1>📚 PYQ — Previous Year Question Papers</h1>
-  <div class="card"><p><b>Real RVU papers</b> below open on <b>MNEMOS-ZERO</b>, a <b>student-run archive (not official RV University site)</b>. Papers are from earlier semesters/schemes, so check your course code. <a target="_blank" rel="noopener" href="${CONTENT.pyqArchive}">Open full Sem 2 archive ↗</a></p></div>
+  <div class="card"><p><b>Real RVU papers</b> below open on <b>MNEMOS-ZERO</b>, a <b>student-run archive (not official RV University site)</b>. Papers are from earlier semesters/schemes, so check your course code. <a target="_blank" rel="noopener" href="${CONTENT.pyqArchive}">Open full Sem 2 archive ↗</a> Each paper button opens the archive search for that exact paper — tap the one result to open it.</p></div>
   ${CONTENT.subjects.map(s=>`<h2>${s.icon} ${esc(s.name)}</h2><div class="grid">${(CONTENT.pyqLinks||[]).filter(p=>p.subjectId===s.id).map(p=>`<div class="card"><span class="pill">${esc(p.exam)}</span><h3>${esc(p.title)}</h3><a class="btn" target="_blank" rel="noopener" href="${p.url}">Open Real Paper ↗</a></div>`).join("")||"<p class=muted>No real paper found yet for this subject in archive.</p>"}</div>`).join("")}
   <h2 style="margin-top:28px">✍️ PYQ-Style Practice (80% Pass)</h2>
-  <div class="card"><p>Practice questions written from topics seen in real RVU papers above. <b>These practice questions are not real papers.</b> Hard exam-level questions — application and calculation, take your time. Answers + simple explanation after submit. Fresh questions on retry. +100 XP once a day per type when you pass.</p>
+  <div class="card"><p>Practice questions written from topics seen in real RVU papers above. <b>These practice questions are not real papers.</b> Hard exam-level questions — application and calculation, take your time. Answers + simple explanation after submit. All Subjects: 20 questions · One subject: 6 questions. Fresh questions on retry. +100 XP once a day per type when you pass.</p>
   <label>Choose</label><select id="pyqSubject"><option value="">All Subjects</option>${CONTENT.subjects.map(s=>`<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join("")}</select>
   <button class="btn" id="pyqStart">Start PYQ Practice</button><div id="pyqMsg"></div></div><div id="pyqBox"></div>`;
   document.getElementById("pyqStart").onclick=async()=>{
     const subjectId=document.getElementById("pyqSubject").value;
     const r=await post("/api/pyq/start",{subjectId:subjectId||undefined,exclude:seen});
-    questions=r.questions;answers=new Array(questions.length).fill(null);
+    attemptId=r.attemptId;questions=r.questions;answers=new Array(questions.length).fill(null);
     seen=[...seen,...questions.map(q=>String(q.qIndex))];sessionStorage.setItem("pyqSeen",JSON.stringify(seen.slice(-36)));
     drawPyq();document.getElementById("pyqBox").scrollIntoView();
   };
@@ -584,7 +592,7 @@ function pyqView(){
     const sub=document.getElementById("pyqSubmit");
     if(sub)sub.onclick=async()=>{
       if(answers.includes(null)){document.getElementById("pyqMsg").innerHTML=`<div class="error">Answer all questions first.</div>`;return}
-      const r=await post("/api/pyq/submit",{subjectId:document.getElementById("pyqSubject").value||"all",items:questions.map((q,i)=>({qIndex:q.qIndex,choice:answers[i]}))});
+      const r=await post("/api/pyq/submit",{attemptId,items:answers.map((choice)=>({choice}))});
       ME={...ME,...r};renderDrawer();
       document.getElementById("pyqMsg").innerHTML=`<div class="${r.passed?"success":"error"}">Score <b>${r.score}/${r.total} (${r.percent}%)</b> — ${r.passed?"🎉 PASS (80%+) +100 XP":"Not pass yet. Need 80%. Revise wrong answers, retry fresh."}</div>`;
       drawPyq(r.results);window.scrollTo(0,0);
@@ -722,12 +730,12 @@ function formulaView(){
   </div>`;}).join("")}</div>`;
 }
 // AI Tutor floating
-let tutorOpen=false;
+let tutorOpen=false, tutorModeLabel="🤖 Tutor ready";
 function renderTutor(){
   let el=document.getElementById("tutorRoot");
   if(!el){el=document.createElement("div");el.id="tutorRoot";document.body.appendChild(el)}
   el.innerHTML=`<button id="tutorBtn" class="tutor-btn" aria-label="AI Tutor">🤖 Tutor</button>
-  ${tutorOpen?`<div class="tutor-panel"><div class="tutor-head"><b>🤖 AI Tutor — Simple English</b><span id="tutorMode" class="pill">📚 Offline tutor</span><button id="tutorClose">✕</button></div>
+  ${tutorOpen?`<div class="tutor-panel"><div class="tutor-head"><b>🤖 AI Tutor — Simple English</b><span id="tutorMode" class="pill">${tutorModeLabel}</span><button id="tutorClose">✕</button></div>
   <div id="tutorLog" class="tutor-log"><p class="muted">Ask any Semester II doubt. Example: What is eigenvalue? ${ME?"":"Please login first to use tutor."}</p></div>
   <div>${["What is eigenvalue?","Stack vs queue","Explain normalization","What is deadlock?"].map(q=>`<button class="btn secondary tutor-chip">${q}</button>`).join("")}</div>
   <input id="tutorInput" placeholder="Type your doubt..."><button class="btn" id="tutorSend" style="width:100%">Ask Tutor</button>
@@ -740,7 +748,8 @@ function renderTutor(){
     if(!ME){log.innerHTML+=`<p class="error">Please login first.</p>`;return}
     log.innerHTML+=`<p><b>You:</b> ${esc(q)}</p><p class="muted">Thinking...</p>`;
     try{const r=await post("/api/tutor",{question:q});
-      document.getElementById("tutorMode").textContent=r.mode==="gemini"?"✨ AI live":"📚 Offline tutor";
+      tutorModeLabel=r.mode==="gemini"?"✨ AI live":"📚 Offline tutor";
+      document.getElementById("tutorMode").textContent=tutorModeLabel;
       log.lastElementChild.innerHTML=`<b>Tutor:</b> ${esc(r.answer).replace(/\n/g,"<br>")}`;
       if(ME)ME.tutorUsedToday=r.usedToday;
     }catch(e){log.lastElementChild.innerHTML=`<span class="error">${esc(e.message)}</span>`}
@@ -1144,9 +1153,18 @@ async function loadMe() {
   try { ME = await api("/api/me"); } catch { ME = null; }
   renderDrawer();
 }
+async function loadContent() {
+  // Full lessons/labs/notes data is login-only; logged-out pages use the
+  // minimal public metadata (subject names/codes) only.
+  if (!ME || (ME.user.emailVerificationEnforced && !ME.user.emailVerified)) { CONTENT = PUBLIC_META; return; }
+  try { CONTENT = await api("/api/content"); } catch { CONTENT = PUBLIC_META; }
+  renderDrawer();
+}
 window.addEventListener("hashchange", route);
 (async () => {
-  CONTENT = await api("/api/content");
+  PUBLIC_META = await api("/api/public-meta");
+  CONTENT = PUBLIC_META;
   await loadMe();
+  await loadContent();
   route(); renderTutor();
 })().catch((e) => { app.innerHTML = `<div class="error">Could not load. ${esc(e.message)}<br>Wait a minute (free server waking up) and refresh.</div>`; });
