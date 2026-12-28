@@ -3,6 +3,7 @@ import { connectTestDb, migrate } from "../server/src/db";
 import { totpCode } from "../server/src/auth-security";
 import { createApp, SUBJECTS, LABS } from "../server/src/app";
 import { LAB_CORRECT, LAB_WRONG } from "./lab-fixtures";
+import { askGeminiText } from "../server/src/tutor-gemini";
 import { istWeekKey, weeklyQuestions, scoreWeekly, xpForHackathonScore,
   PRO_CHALLENGES, publicProChallenges, checkProChallenge, proAnswerCorrect } from "../server/src/hackathon";
 
@@ -323,6 +324,70 @@ const tut = await res.json();
 check("tutor offline answer, quota not burned", res.status===200 && tut.mode==="offline" && tut.answer.includes("det(A") && tut.usedToday===0, JSON.stringify(tut));
 res = await req("/api/tutor",{body:{question:"stack vs queue"}},cookieC);
 check("tutor stack answer", (await res.json()).answer.includes("LIFO"));
+// Strengthened tutor retry/fallback (mocked Gemini, no real network)
+{
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Retry answer." }] } }] }), { status: 200 });
+  const noSleep = async () => {};
+  process.env.GEMINI_API_KEY = "test-gemini-key-not-real";
+  delete process.env.GEMINI_MODEL;
+  const urls503: string[] = []; let sleeps503 = 0; const hdrs503: any[] = [];
+  const ans503 = await askGeminiText("q", {
+    sleepFn: async () => { sleeps503++; },
+    fetchFn: (async (url: any, init: any) => { urls503.push(String(url)); hdrs503.push(init.headers); return urls503.length === 1 ? new Response("busy", { status: 503 }) : okBody(); }) as typeof fetch,
+  });
+  check("tutor 503 auto-retries same model then succeeds", ans503 === "Retry answer."
+    && urls503.length === 2 && urls503[0] === urls503[1]
+    && urls503[0].includes("gemini-3.5-flash-lite") && sleeps503 === 1
+    && hdrs503[0]["x-goog-api-key"] === "test-gemini-key-not-real"
+    && !urls503[0].includes("test-gemini-key"), urls503.join(" | "));
+  const urlsTimeout: string[] = [];
+  const ansTimeout = await askGeminiText("q", {
+    sleepFn: noSleep,
+    fetchFn: (async (url: any) => {
+      urlsTimeout.push(String(url));
+      if (urlsTimeout.length === 1) { const e:any = new Error("timed out"); e.name = "TimeoutError"; throw e; }
+      return okBody();
+    }) as typeof fetch,
+  });
+  check("tutor timeout falls to next fallback model", ansTimeout === "Retry answer."
+    && urlsTimeout.length === 2 && urlsTimeout[0].includes("gemini-3.5-flash-lite")
+    && urlsTimeout[1].includes("gemini-3.1-flash-lite"), urlsTimeout.join(" | "));
+  const urls429: string[] = []; let threw429 = false;
+  try {
+    await askGeminiText("q", {
+      sleepFn: noSleep,
+      fetchFn: (async (url: any) => { urls429.push(String(url)); return new Response("quota", { status: 429 }); }) as typeof fetch,
+    });
+  } catch { threw429 = true; }
+  check("tutor 429 no tight retry, fallbacks once each", threw429
+    && urls429.length === 4 && new Set(urls429).size === 4
+    && urls429.some((u) => u.includes("gemini-2.5-flash-lite"))
+    && urls429.some((u) => u.includes("gemini-flash-lite-latest")), urls429.join(" | "));
+  let callsAll = 0; let threwAll = false;
+  try {
+    await askGeminiText("q", {
+      sleepFn: noSleep,
+      fetchFn: (async () => { callsAll++; return new Response("busy", { status: 503 }); }) as unknown as typeof fetch,
+    });
+  } catch { threwAll = true; }
+  check("tutor all-503 retries once per model then gives up", threwAll && callsAll === 8, String(callsAll));
+  // API level: 503 then success = gemini mode, quota counts once;
+  // all-429 = offline answer, quota not burned.
+  const realFetch = globalThis.fetch;
+  let apiCalls = 0;
+  globalThis.fetch = (async () => { apiCalls++; return apiCalls === 1 ? new Response("busy", { status: 503 }) : okBody(); }) as unknown as typeof fetch;
+  res = await req("/api/tutor",{body:{question:"What is a stack?"}},cookieC);
+  const tutRetry = await res.json();
+  check("tutor API 503 retry success, quota counts once", res.status===200
+    && tutRetry.mode==="gemini" && tutRetry.usedToday===1 && apiCalls===2, JSON.stringify(tutRetry));
+  globalThis.fetch = (async () => new Response("quota", { status: 429 })) as unknown as typeof fetch;
+  res = await req("/api/tutor",{body:{question:"What is eigenvalue?"}},cookieC);
+  const tutOffline2 = await res.json();
+  check("tutor API all-fail offline, quota not burned", res.status===200
+    && tutOffline2.mode==="offline" && tutOffline2.usedToday===1, JSON.stringify(tutOffline2));
+  globalThis.fetch = realFetch;
+  delete process.env.GEMINI_API_KEY;
+}
 res = await req("/api/mock/start",{body:{}},cookieC);
 const mockStart = await res.json();
 check("mock 20 fresh questions no answers", mockStart.questions.length===20 && mockStart.questions.every((q:any)=>q.answer===undefined));

@@ -9,6 +9,7 @@ import { buildSubjectNotesPdf } from "./notes";
 import { REFERENCES } from "./references";
 import { VIDEOS, FORMULAS, CODING, PYQ_LINKS, PYQ_PRACTICE, PYQ_ARCHIVE, tutorOffline } from "./features";
 import { checkCodingChallenge } from "./code-check";
+import { askGeminiText } from "./tutor-gemini";
 import { istWeekKey, weeklyQuestions, scoreWeekly, xpForHackathonScore,
   PRO_CHALLENGES, publicProChallenges, checkProChallenge, proAnswerCorrect,
   WEEKLY_DURATION_SEC, PRO_DURATIONS_MIN, HINT_COST, PRO_CHECK_LIMIT,
@@ -819,20 +820,15 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       let usedToday = usedRow.rows[0]?.count || 0;
       if (usedToday >= 30) return err("Daily tutor limit finished (30/day). Come back tomorrow.", 429);
       let answer = "", mode = "offline";
-      const key = process.env.GEMINI_API_KEY;
-      if (key) {
-        const models = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite",
-          "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"].filter(Boolean))];
-        for (const model of models) {
-          try {
-            const ctrl = new AbortController(); const timer = setTimeout(()=>ctrl.abort(), 12000);
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-              { method:"POST", signal:ctrl.signal, headers:{"content-type":"application/json"},
-                body: JSON.stringify({ contents:[{parts:[{text:`You are a tutor for RV University B.Tech CSE Semester II (Linear Algebra, Data Structures, DBMS, Operating Systems, Digital Circuits, Entrepreneurial Mindset). Answer in very simple English, short sentences, one real-life example, max 150 words. Question: ${q}`}]}] }) });
-            clearTimeout(timer);
-            if (r.ok) { const d:any = await r.json(); answer = d?.candidates?.[0]?.content?.parts?.map((x:any)=>x.text).join("") || ""; if (answer) { mode="gemini"; break; } }
-            else console.error(`tutor gemini model ${model} HTTP ${r.status}`);
-          } catch (e:any) { console.error(`tutor gemini model ${model} failed: ${e?.name || "error"}`); }
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          answer = await askGeminiText(
+            `You are a tutor for RV University B.Tech CSE Semester II (Linear Algebra, Data Structures, DBMS, Operating Systems, Digital Circuits, Entrepreneurial Mindset). Answer in very simple English, short sentences, one real-life example, max 150 words. Question: ${q}`);
+          if (answer) mode = "gemini";
+        } catch (e:any) {
+          // All models/retries failed: offline tutor answers below and
+          // the daily quota is not burned (only gemini mode counts).
+          console.error(`tutor fallback: ${e?.message || "Gemini unavailable"}`);
         }
       }
       if (!answer) { answer = tutorOffline(q); mode = "offline"; }
