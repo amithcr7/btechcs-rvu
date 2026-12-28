@@ -465,19 +465,42 @@ check("admin API rejects non-admin user (403)", res.status===403, `got ${res.sta
 res=await req("/api/admin/users.csv",{},cookieC);
 check("admin CSV rejects non-admin user (403)", res.status===403, `got ${res.status}`);
 check("non-admin state hides admin flag", (await (await req("/api/me",{},cookieC)).json()).user.isAdmin===false);
+const meNormal=(await (await req("/api/me",{},cookieC)).json()).user;
+check("normal student is not Master ID", meNormal.isMaster===false&&meNormal.role==="student", JSON.stringify(meNormal));
 res=await req("/api/auth/register",{body:{name:"Amith Admin",email:"amithp1529@gmail.com",password:"adminpassword123",paceHours:3}});
 const cookieAdmin=cookieOf(res);
 const adminReg=await res.json();
 check("admin register flagged isAdmin", res.status===201&&adminReg.user.isAdmin===true, JSON.stringify(adminReg.user));
+check("owner account flagged Master ID in profile payload", adminReg.user.isMaster===true&&adminReg.user.role==="master", JSON.stringify(adminReg.user));
+const meMaster=(await (await req("/api/me",{},cookieAdmin)).json()).user;
+check("Master ID flag in /api/me session state", meMaster.isMaster===true&&meMaster.role==="master"&&meMaster.isAdmin===true, JSON.stringify(meMaster));
 res=await req("/api/admin/users",{},cookieAdmin);
 const adminData=await res.json();
-check("admin users list totals + fields", res.status===200&&adminData.totalUsers>=3&&adminData.users.every((u:any)=>u.name&&u.email&&u.joinedAt&&u.lastActivityAt&&typeof u.xp==="number"&&typeof u.lessonsDone==="number"&&typeof u.labsDone==="number"&&typeof u.streak==="number"), JSON.stringify(adminData).slice(0,300));
+check("admin users list totals + fields", res.status===200&&adminData.totalUsers>=2&&adminData.users.every((u:any)=>u.name&&u.email&&u.joinedAt&&u.lastActivityAt&&typeof u.xp==="number"&&typeof u.lessonsDone==="number"&&typeof u.labsDone==="number"&&typeof u.streak==="number"), JSON.stringify(adminData).slice(0,300));
+check("admin totals: Total Users excludes Master ID, master shown separately",
+  adminData.totalUsers===adminData.users.filter((u:any)=>!u.isMaster).length &&
+  adminData.masterCount===1 && adminData.masters.length===1 && adminData.masters[0].name==="Amith Admin" &&
+  adminData.totalUsers===adminData.users.length-1,
+  JSON.stringify({totalUsers:adminData.totalUsers,masterCount:adminData.masterCount,rows:adminData.users.length}));
+check("admin table payload badges only master row",
+  adminData.users.filter((u:any)=>u.isMaster).length===1 &&
+  adminData.users.find((u:any)=>u.email==="amithp1529@gmail.com")?.role==="master" &&
+  adminData.users.filter((u:any)=>u.email!=="amithp1529@gmail.com").every((u:any)=>u.isMaster===false&&u.role==="student"));
 check("admin list progress counts for user two", (()=>{const u=adminData.users.find((x:any)=>x.email==="two@example.com");return u&&u.xp>0&&u.labsDone>=2&&u.streak>=1;})());
 check("admin API never leaks password/recovery hashes", !JSON.stringify(adminData).includes("password")&&!JSON.stringify(adminData).includes("recovery")&&!JSON.stringify(adminData).includes("pbkdf2"));
 res=await req("/api/admin/users.csv",{},cookieAdmin);
 const adminCsv=await res.text();
-check("admin CSV export", res.status===200&&adminCsv.startsWith("Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak")&&adminCsv.includes("two@example.com")&&!adminCsv.includes("pbkdf2"));
+check("admin CSV export", res.status===200&&adminCsv.startsWith("Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days),Role")&&adminCsv.includes("two@example.com")&&!adminCsv.includes("pbkdf2"));
+check("admin CSV Role column marks Master ID row only",
+  adminCsv.split("\r\n").filter((l:string)=>l.includes('"Master ID"')).length===1 &&
+  adminCsv.split("\r\n").find((l:string)=>l.includes("amithp1529@gmail.com"))?.includes('"Master ID"') &&
+  adminCsv.split("\r\n").find((l:string)=>l.includes("two@example.com"))?.includes('"Student"'));
 check("client admin page hidden unless isAdmin + search/sort/csv", clientJs.includes("adminView")&&clientJs.includes("ME?.user?.isAdmin")&&clientJs.includes("#/admin")&&clientJs.includes("adminSearch")&&clientJs.includes("data-sort")&&clientJs.includes("Export CSV"));
+check("client Master ID badge from server flag (drawer/header/profile/admin/leaderboard), no hardcoded owner email",
+  clientJs.includes("👑 Master ID")&&clientJs.includes("masterBadge(ME.user.isMaster)")&&
+  clientJs.includes("masterBadge(u.isMaster)")&&clientJs.includes("masterBadge(r.isMaster)")&&
+  clientJs.includes("drawer-account")&&clientJs.includes("Students only")&&
+  !clientJs.includes("amithp1529@gmail.com"));
 
 
 // --- Email verification + 2FA ---
@@ -721,6 +744,25 @@ check("weekly leaderboard ordering + own rank",
   JSON.stringify(lbWeekly.week));
 check("weekly leaderboard has no emails",
   !JSON.stringify(lbWeekly).includes("@example.com"));
+check("weekly leaderboard normal entries are not Master ID",
+  lbWeekly.week.top.every((r:any)=>r.isMaster===false&&r.role==="student"));
+// Master ID on leaderboard: owner submits a scored weekly attempt; other
+// students see name + Master ID flag only, never the owner's email.
+res = await req("/api/hackathon/start", { body: { mode: "weekly" } }, cookieAdmin);
+const masterWeeklyStart = await res.json();
+res = await req("/api/hackathon/submit",
+  { body: { attemptId: masterWeeklyStart.attemptId, answers: weeklyAnswers } }, cookieAdmin);
+check("master weekly submit scored", res.status===200&&(await res.json()).correct===20);
+res = await req("/api/hackathon/leaderboard?mode=weekly", {}, cookieH2);
+const lbMaster = await res.json();
+const masterEntry = lbMaster.week.top.find((r:any)=>r.name==="Amith Admin");
+check("leaderboard master entry flagged Master ID (week + all-time)",
+  !!masterEntry&&masterEntry.isMaster===true&&masterEntry.role==="master"&&
+  lbMaster.allTime.top.find((r:any)=>r.name==="Amith Admin")?.isMaster===true,
+  JSON.stringify(lbMaster.week.top));
+check("leaderboard master entry exposes no email",
+  !JSON.stringify(lbMaster).includes("amithp1529")&&!JSON.stringify(lbMaster).includes("@")&&
+  masterEntry.email===undefined);
 
 // Time-up submit: backdate attempt past deadline + grace
 res = await req("/api/auth/register", { body: { name: "Hack Three", email: "hack3@example.com", password: "password123", paceHours: 2 } });

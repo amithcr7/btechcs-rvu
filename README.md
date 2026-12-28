@@ -26,7 +26,13 @@ change score/XP/leaderboard. Late submit after deadline + 60s grace is scored
 as time-up with answers received (Weekly speed bonus 0). XP once per week by
 score tier (800+ = 200, 600+ = 150, 400+ = 100, finish = 50). Weekly and
 all-time-best leaderboards (top 20 + own rank) per mode. Answers/expected
-values are server-only until final submit. Admin only (`ADMIN_EMAILS`) can
+values are server-only until final submit. The owner account (`ADMIN_EMAILS`, default the site owner's email) is the
+**👑 Master ID**: badged as Master ID in the menu/header, home, profile,
+admin users table and hackathon leaderboards (name + badge only, no email on
+leaderboards), shown separately on the admin page and not counted in Total
+Users (students only; CSV export has a Role column: Master ID / Student).
+Master/admin status is decided server-side from `ADMIN_EMAILS`; normal
+students get 403 on admin endpoints. Admin only (`ADMIN_EMAILS`) can
 reset a student's current-week scored attempt (Admin page → Reset Hackathon
 Attempt, or admin's own reset buttons on the Hackathons page): deletes the
 attempt and leaderboard entry, reverses its XP award, and allows one fresh

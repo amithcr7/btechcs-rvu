@@ -1,6 +1,9 @@
 const app = document.getElementById("app");
 let CONTENT = null, ME = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Owner account badge. The server decides master status (ADMIN_EMAILS) and
+// sends isMaster/role; the client only renders the badge from that flag.
+const masterBadge = (isMaster) => isMaster ? ` <span class="pill master-pill">👑 Master ID</span>` : "";
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
   const data = await res.json().catch(() => ({}));
@@ -105,17 +108,18 @@ scrim.onclick = () => openDrawer(false);
 drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDrawer(false); });
 
 function renderDrawer() {
-  const links = [`<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
+  const account = ME ? [`<div class="drawer-account"><b>${esc(ME.user.name)}</b>${masterBadge(ME.user.isMaster)}${ME.user.isMaster ? `<br><span class="muted">Owner account — not a student account</span>` : ""}</div>`] : [];
+  const links = [...account, `<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
     `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/hackathon">🏆 Hackathons</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
     `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
     `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`, `<a href="#/references">📖 Textbook References</a>`,
     `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
-    ...(ME?.user?.isAdmin ? [`<a href="#/admin">🛡️ Admin — Users</a>`] : []),
+    ...(ME?.user?.isAdmin ? [`<a href="#/admin">${ME.user.isMaster ? "👑 Master ID — Users" : "🛡️ Admin — Users"}</a>`] : []),
     `<h3>Subjects</h3>`,
     ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
   document.getElementById("drawerLinks").innerHTML = links.join("");
   const stats = document.getElementById("topStats");
-  stats.textContent = ME ? `⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak` : "";
+  stats.textContent = ME ? `${ME.user.isMaster ? "👑 Master ID · " : ""}⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak` : "";
 }
 function level(xp) { return Math.floor(xp / 500) + 1; }
 function subjectProgress(s) {
@@ -228,7 +232,7 @@ function homeView() {
     .find(({ s, m, i }) => !ME.progress[m.id] && (i === 0 || ME.progress[s.modules[i - 1].id]));
   app.innerHTML = `
   ${code ? `<div class="success"><b>Save your recovery code:</b> <code>${esc(code)}</code><br>If you forget your password, this code resets it. We cannot show it again. <button class="btn secondary" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(code)}')">Copy</button></div>` : ""}
-  <section class="hero"><h1>Hello, ${esc(ME.user.name)} 👋</h1>
+  <section class="hero"><h1>Hello, ${esc(ME.user.name)} 👋${masterBadge(ME.user.isMaster)}</h1>
   <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak · ${totalDone}/${totalLessons()} lessons done</p>
   <div class="bar"><div style="width:${Math.round(totalDone / totalLessons() * 100)}%"></div></div>
   ${next ? `<a class="btn" href="#/lesson/${next.m.id}">▶ Continue: ${esc(next.s.name)} — ${esc(next.m.title)}</a>` : `<p>🎉 All lessons finished. Great work!</p>`}
@@ -444,7 +448,8 @@ function badgesView() {
 
 function profileView() {
   app.innerHTML = `<h1>👤 Profile & Settings</h1><div class="card" style="max-width:560px">
-  <p><b>${esc(ME.user.name)}</b><br><span class="muted">${esc(ME.user.email)}</span></p>
+  <p><b>${esc(ME.user.name)}</b>${masterBadge(ME.user.isMaster)}<br><span class="muted">${esc(ME.user.email)}</span></p>
+  ${ME.user.isMaster ? `<p><b>👑 Master ID</b> <span class="muted">— this is the owner account, not a student account. It is shown separately and not counted in Total Users.</span></p>` : ""}
   <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak</p>
   <div id="profileMsg"></div>
   <label>Your name</label><input id="pName" value="${esc(ME.user.name)}">
@@ -752,7 +757,7 @@ function adminView(){
     app.innerHTML=`<div class="card"><h2>🛡️ Admin access only</h2><p class="muted">This page is only for the admin login.</p><a class="btn" href="#/">Go Home</a></div>`;
     return;
   }
-  app.innerHTML=`<h1>🛡️ Admin — Registered Users</h1><p class="muted">Loading users...</p>`;
+  app.innerHTML=`<h1>${ME.user.isMaster ? "👑 Master ID" : "🛡️ Admin"} — Registered Users</h1><p class="muted">Loading users...</p>`;
   api("/api/admin/users").then((data)=>{
     let query="", sortKey="joinedAt", sortDir=1;
     let resetEmail=ME.user.email||"", resetMode="pro", resetMsg="";
@@ -769,11 +774,14 @@ function adminView(){
     const draw=()=>{
       const users=visible();
       const arrow=(k)=>sortKey===k?(sortDir===1?" ↑":" ↓"):"";
-      app.innerHTML=`<h1>🛡️ Admin — Registered Users</h1>
+      const students=data.users.filter(u=>!u.isMaster);
+      const masters=data.users.filter(u=>u.isMaster);
+      app.innerHTML=`<h1>${ME.user.isMaster ? "👑 Master ID" : "🛡️ Admin"} — Registered Users</h1>
       <div class="grid">
-        <div class="card"><h3>👥 Total Users</h3><p style="font-size:30px;margin:4px 0"><b>${data.totalUsers}</b></p></div>
-        <div class="card"><h3>📚 Lessons Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.lessonsDone,0)}</b></p><p class="muted">${data.totalLessons} lessons per student</p></div>
-        <div class="card"><h3>🧪 Labs Done (all users)</h3><p style="font-size:30px;margin:4px 0"><b>${data.users.reduce((a,u)=>a+u.labsDone,0)}</b></p><p class="muted">${data.totalLabs} labs per student</p></div>
+        <div class="card"><h3>👥 Total Users</h3><p style="font-size:30px;margin:4px 0"><b>${data.totalUsers}</b></p><p class="muted">Students only — 👑 Master ID is not counted</p></div>
+        <div class="card"><h3>👑 Master ID</h3><p style="font-size:20px;margin:4px 0"><b>${masters.length?masters.map(u=>esc(u.name)).join(", "):"—"}</b></p><p class="muted">Owner account, shown separately from students</p></div>
+        <div class="card"><h3>📚 Lessons Done (students)</h3><p style="font-size:30px;margin:4px 0"><b>${students.reduce((a,u)=>a+u.lessonsDone,0)}</b></p><p class="muted">${data.totalLessons} lessons per student</p></div>
+        <div class="card"><h3>🧪 Labs Done (students)</h3><p style="font-size:30px;margin:4px 0"><b>${students.reduce((a,u)=>a+u.labsDone,0)}</b></p><p class="muted">${data.totalLabs} labs per student</p></div>
       </div>
       <div class="card" style="margin-top:14px">
         <h3>🏆 Reset Hackathon Attempt (admin only)</h3>
@@ -797,8 +805,8 @@ function adminView(){
           <thead><tr>
             ${[["name","Name"],["email","Email"],["joinedAt","Joined"],["lastActivityAt","Last Activity"],["xp","XP"],["lessonsDone","Lessons"],["labsDone","Labs"],["streak","Streak"]].map(([k,label])=>`<th><button class="admin-sort" data-sort="${k}">${label}${arrow(k)}</button></th>`).join("")}
           </tr></thead>
-          <tbody>${users.map(u=>`<tr>
-            <td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${fmt(u.joinedAt)}</td><td>${fmt(u.lastActivityAt)}</td>
+          <tbody>${users.map(u=>`<tr${u.isMaster?' class="master-row"':""}>
+            <td><b>${esc(u.name)}</b>${masterBadge(u.isMaster)}</td><td>${esc(u.email)}</td><td>${fmt(u.joinedAt)}</td><td>${fmt(u.lastActivityAt)}</td>
             <td>⭐ ${u.xp}</td><td>${u.lessonsDone}/${data.totalLessons}</td><td>${u.labsDone}/${data.totalLabs}</td><td>🔥 ${u.streak}</td>
           </tr>`).join("")||`<tr><td colspan="8" class="muted">No user found.</td></tr>`}</tbody>
         </table></div>
@@ -811,8 +819,8 @@ function adminView(){
       });
       document.getElementById("adminCsv").onclick=()=>{
         const cell=(v)=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
-        const csv=["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days)",
-          ...users.map(u=>[u.name,u.email,u.joinedAt,u.lastActivityAt,u.xp,u.lessonsDone,u.labsDone,u.streak].map(cell).join(","))].join("\r\n");
+        const csv=["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days),Role",
+          ...users.map(u=>[u.name,u.email,u.joinedAt,u.lastActivityAt,u.xp,u.lessonsDone,u.labsDone,u.streak,u.isMaster?"Master ID":"Student"].map(cell).join(","))].join("\r\n");
         const a=document.createElement("a");
         a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
         a.download="btech-hons-rvu-users.csv";a.click();URL.revokeObjectURL(a.href);
@@ -850,7 +858,7 @@ function fmtClock(sec) {
 function lbHtml(title, data) {
   if (!data) return "";
   const rows = (data.top || []).map((r) =>
-    `<tr${r.isYou ? ' class="lb-you"' : ""}><td>${r.rank}</td><td><b>${esc(r.name)}</b>${r.isYou ? " (You)" : ""}</td><td>${r.score}/1000</td><td>${fmtClock(r.elapsedSec || 0)}</td></tr>`).join("");
+    `<tr${r.isYou ? ' class="lb-you"' : ""}><td>${r.rank}</td><td><b>${esc(r.name)}</b>${masterBadge(r.isMaster)}${r.isYou ? " (You)" : ""}</td><td>${r.score}/1000</td><td>${fmtClock(r.elapsedSec || 0)}</td></tr>`).join("");
   return `<div class="card" style="margin:12px 0"><h3>${esc(title)}</h3>
   ${rows ? `<div class="lb-wrap"><table class="lb-table"><thead><tr><th>Rank</th><th>Name</th><th>Score</th><th>Time</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : `<p class="muted">No scored attempts yet this week. Be the first!</p>`}
@@ -901,8 +909,8 @@ async function hackathonView() {
     status.pro,
     status.pro.inProgress ? "" : `<label>Choose your time</label>
     <select id="proDuration"><option value="45">45 minutes</option><option value="120">2 hours</option><option value="240">4 hours</option></select>`)}
-  ${ME?.user?.isAdmin ? `<div class="card" style="margin:12px 0"><h3>🛡️ Admin: Reset my attempt</h3>
-    <p class="muted">Only you (admin) can see this. Use it if you started a scored attempt only for checking. It deletes your this-week scored attempt, leaderboard entry and its XP, so you can start one fresh scored try. For another student, use Admin page → Reset Hackathon Attempt.</p>
+  ${ME?.user?.isAdmin ? `<div class="card" style="margin:12px 0"><h3>${ME.user.isMaster ? "👑 Master ID" : "🛡️ Admin"}: Reset my attempt</h3>
+    <p class="muted">Only you (${ME.user.isMaster ? "👑 Master ID" : "admin"}) can see this. Use it if you started a scored attempt only for checking. It deletes your this-week scored attempt, leaderboard entry and its XP, so you can start one fresh scored try. For another student, use the ${ME.user.isMaster ? "Master ID" : "Admin"} page → Reset Hackathon Attempt.</p>
     <button class="btn secondary" id="hackResetOwn-pro">Reset my Pro attempt</button>
     <button class="btn secondary" id="hackResetOwn-weekly">Reset my Weekly attempt</button>
     <div id="hackResetOwnMsg"></div></div>` : ""}

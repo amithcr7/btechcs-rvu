@@ -73,6 +73,12 @@ export function adminEmails(): Set<string> {
   return new Set(raw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 }
 export const isAdminUser = (user: any) => !!user && adminEmails().has(String(user.email || "").trim().toLowerCase());
+// The owner's account (same ADMIN_EMAILS list that gates admin access) is the
+// "Master ID": shown with a Master ID badge, never counted as a normal
+// student. Master status is decided here on the server only; the client
+// renders the badge from the isMaster/role flag, never from an email.
+export const isMasterUser = isAdminUser;
+export const roleOf = (user: any) => (isMasterUser(user) ? "master" : "student");
 
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
@@ -144,6 +150,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
   const emailEnforced = () => !!brevoConfig() || !!opts.sendVerificationEmail;
   const publicUser = (u: any) => ({
     id: u.id, name: u.name, email: u.email, paceHours: u.pace_hours, isAdmin: isAdminUser(u),
+    isMaster: isMasterUser(u), role: roleOf(u),
     emailVerified: !!u.email_verified_at, emailVerificationEnforced: emailEnforced(),
     totpEnabled: !!u.totp_enabled_at,
   });
@@ -285,6 +292,7 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
     const iso = (v: any) => (v ? new Date(v).toISOString() : null);
     return rows.map((r: any) => ({
       id: r.id, name: r.name, email: r.email,
+      isMaster: isMasterUser(r), role: roleOf(r),
       joinedAt: iso(r.joined_at), lastActivityAt: iso(r.last_activity_at),
       xp: r.xp, lessonsDone: r.lessons_done, labsDone: r.labs_done,
       emailVerified: !!r.email_verified_at, totpEnabled: !!r.totp_enabled_at,
@@ -451,7 +459,14 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
       if (!isAdminUser(user)) return err("Admin access only.", 403);
       if (path === "/api/admin/users" && req.method === "GET") {
         const users = await adminUsers();
-        return json({ ok: true, totalUsers: users.length, totalLessons: LESSON_INDEX.size, totalLabs: LABS.length, users });
+        const masters = users.filter((u: any) => u.isMaster);
+        // Total Users = normal students only; the Master ID is reported
+        // separately and never counted as a student.
+        return json({ ok: true,
+          totalUsers: users.length - masters.length,
+          masterCount: masters.length,
+          masters: masters.map((u: any) => ({ name: u.name })),
+          totalLessons: LESSON_INDEX.size, totalLabs: LABS.length, users });
       }
       if (path === "/api/admin/users.csv" && req.method === "GET") {
         const users = await adminUsers();
@@ -460,8 +475,9 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
           if (/^[=+\-@]/.test(text)) text = "'" + text;
           return '"' + text.replace(/"/g, '""') + '"';
         };
-        const csv = ["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days)",
-          ...users.map((u: any) => [u.name, u.email, u.joinedAt, u.lastActivityAt, u.xp, u.lessonsDone, u.labsDone, u.streak].map(cell).join(","))].join("\r\n") + "\r\n";
+        const csv = ["Name,Email,Joined,Last Activity,XP,Lessons Done,Labs Done,Streak (days),Role",
+          ...users.map((u: any) => [u.name, u.email, u.joinedAt, u.lastActivityAt, u.xp, u.lessonsDone, u.labsDone, u.streak,
+            u.isMaster ? "Master ID" : "Student"].map(cell).join(","))].join("\r\n") + "\r\n";
         return new Response(csv, { headers: {
           "content-type": "text/csv; charset=utf-8",
           "content-disposition": "attachment; filename=btech-hons-rvu-users.csv",
@@ -1036,20 +1052,24 @@ export function createApp(db: Db, opts: { sendVerificationEmail?: (email: string
           new Date(a.submitted_at || 0).getTime() - new Date(b.submitted_at || 0).getTime());
         const ownIndex = sorted.findIndex((r) => r.user_id === user.id);
         return {
+          // Name + Master ID badge only: email is used server-side to set
+          // isMaster and is never included in the leaderboard payload.
           top: sorted.slice(0, 20).map((r, i) => ({
             rank: i + 1, name: r.name, score: r.score,
-            elapsedSec: r.elapsed_sec, weekKey: r.week_key, isYou: r.user_id === user.id })),
+            elapsedSec: r.elapsed_sec, weekKey: r.week_key, isYou: r.user_id === user.id,
+            isMaster: isMasterUser(r), role: roleOf(r) })),
           own: ownIndex >= 0 ? { rank: ownIndex + 1, score: sorted[ownIndex].score,
-            elapsedSec: sorted[ownIndex].elapsed_sec, totalPlayers: sorted.length } : null,
+            elapsedSec: sorted[ownIndex].elapsed_sec, totalPlayers: sorted.length,
+            isMaster: isMasterUser(sorted[ownIndex]), role: roleOf(sorted[ownIndex]) } : null,
         };
       };
       const week = await db.query(
-        `SELECT a.user_id, u.name, a.score, a.elapsed_sec, a.week_key, a.submitted_at
+        `SELECT a.user_id, u.name, u.email, a.score, a.elapsed_sec, a.week_key, a.submitted_at
          FROM hackathon_attempts a JOIN users u ON u.id = a.user_id
          WHERE a.mode = $1 AND a.week_key = $2 AND a.scored = 1 AND a.submitted_at IS NOT NULL`,
         [mode, weekKey]);
       const allTime = await db.query(
-        `SELECT DISTINCT ON (a.user_id) a.user_id, u.name, a.score, a.elapsed_sec, a.week_key, a.submitted_at
+        `SELECT DISTINCT ON (a.user_id) a.user_id, u.name, u.email, a.score, a.elapsed_sec, a.week_key, a.submitted_at
          FROM hackathon_attempts a JOIN users u ON u.id = a.user_id
          WHERE a.mode = $1 AND a.scored = 1 AND a.submitted_at IS NOT NULL
          ORDER BY a.user_id, a.score DESC, a.elapsed_sec ASC, a.submitted_at ASC`,

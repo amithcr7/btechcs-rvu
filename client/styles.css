@@ -95,3 +95,6 @@ textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;fo
 .lb-table th,.lb-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left}
 .lb-table tr.lb-you{background:var(--card2)}
 @media(max-width:560px){.hack-timer{font-size:26px}.hack-head{top:60px;padding:10px}}
+.master-pill{background:#451a03;border-color:#f59e0b;color:#fde68a;font-weight:700;white-space:nowrap}
+.drawer-account{padding:10px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.admin-table tbody tr.master-row{background:#451a03}
