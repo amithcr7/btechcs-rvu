@@ -11,7 +11,7 @@ worked examples, hands-on practice, hint/answer questions, lab lists, hard subje
 flashcards, AI Tutor (simple English, offline knowledge base, optional Gemini via GEMINI_API_KEY env), video references (2 free YouTube per main subject, same-screen embed), CIE+SEE style practice mock test (80% pass, not real previous papers), Data Structures + SQL coding practice terminal (steps and output/values checked server-side without executing student code; wrong values fail, comments do not count), 40 required labs (DS/DBMS/OS/Digital) with steps and output/values checked server-side without executing student code (own meaningful code lines required; comments/renaming do not count; offline lab completion also available), Linear Algebra short notes + 45 practice questions (Easy/Medium/Hard, solutions given) + formula sheet + separate notes PDF per subject (/api/notes/<subjectId>.pdf, e.g. /api/notes/data-structures.pdf; no combined all-subjects PDF; **notes PDFs and full course content are login-only** — logged-out visitors see only subject names/codes via /api/public-meta; printable KWL chart page in each PDF and a fillable saved KWL chart on each subject page), a 14-week study plan, daily challenge, XP, levels, badges, streak, and saved
 per-user progress. All modules are open — no sequential locking.
 
-**Hackathons** (menu: 🏆 Hackathons, `#/hackathon`): Weekly Hackathon — 20 hard
+**Hackathons** (menu: 🏆 Hackathons, `/hackathon`): Weekly Hackathon — 20 hard
 questions (2 per subject, from the hard quiz + PYQ-style pools, same seeded set for
 all students that week), 30 minutes, score /1000 (40/correct + speed bonus up to
 200 when at least half are correct); Pro Hackathon — 12 practical challenges
@@ -140,3 +140,8 @@ No other keys are needed for v1 (no email/AI services).
 - TODO (owner): set `ADMIN_EMAILS` in Render Environment, then remove the
   built-in owner-email default from `server/src/app.ts` and `render.yaml`
   (kept for now so admin/Master ID access cannot be locked out unverified).
+
+
+## 2026-12-31 design update (same as Cyber Sec Academy)
+
+Clean URLs everywhere (`/subject/<id>`, `/labs`, `/hackathon` — old `#/...` links auto-convert), difficulty network signal bars (3 rounded bars: Beginner 1, Intermediate 2, Advanced 3) on subjects/modules/labs/quizzes/hackathons, glass-bubble Learning Map on the home page (each subject a different glow colour, hover/tap grows the bubble), simplified grouped hamburger menu (Dashboard, Learn, Practice, Compete, Account), certificate badge visuals on Badges/Hackathons, and footer clearance so the AI Tutor button never covers content. Modules stay unlocked, Master ID unchanged.

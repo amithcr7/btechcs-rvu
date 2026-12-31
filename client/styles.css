@@ -98,3 +98,26 @@ textarea{width:100%;background:#020617;color:#a5f3fc;border:none;padding:14px;fo
 .master-pill{background:#451a03;border-color:#f59e0b;color:#fde68a;font-weight:700;white-space:nowrap}
 .drawer-account{padding:10px;margin-bottom:8px;border-bottom:1px solid var(--border)}
 .admin-table tbody tr.master-row{background:#451a03}
+
+/* Clean URL era: glass bubbles, signal bars, simple menu, footer clearance */
+body{padding-bottom:84px}
+.footer{clear:both;margin-top:24px;padding-bottom:96px}
+.drawer-group{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--card)}
+.drawer-group summary{padding:13px 12px;font-weight:800;cursor:pointer;list-style:none}
+.drawer-group summary::-webkit-details-marker{display:none}
+.drawer-group a{margin:0 6px 4px}
+.difficulty-signal{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;vertical-align:middle}
+.difficulty-signal svg{flex:none}
+.signal-legend{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.learning-map{margin:22px 0}
+.map-bubbles{display:flex;flex-wrap:wrap;gap:22px 14px;justify-content:center;padding:18px 6px;background:radial-gradient(circle at 20% 20%,rgba(56,189,248,.14),transparent 42%),radial-gradient(circle at 85% 30%,rgba(167,139,250,.16),transparent 42%),var(--card);border:1px solid var(--border);border-radius:20px}
+.map-node{width:150px;text-align:center;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:4px}
+.map-node small{color:var(--muted)}
+.glass-bubble{position:relative;width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.9),rgba(255,255,255,.14) 45%,rgba(255,255,255,.04));border:2px solid rgba(255,255,255,.5);box-shadow:0 0 18px var(--glow);transition:transform .25s ease,box-shadow .25s ease}
+.map-node:hover .glass-bubble,.map-node:focus .glass-bubble,.map-node:active .glass-bubble{transform:scale(1.22);box-shadow:0 0 38px var(--glow)}
+.bubble-state{position:absolute;right:-4px;bottom:-2px;font-size:18px;background:#0b1222;border-radius:50%;padding:2px}
+.cert-badge{display:inline-flex;align-items:center;gap:9px;border:2px solid var(--cert);border-radius:14px;padding:7px 12px;margin:4px;background:linear-gradient(135deg,rgba(255,255,255,.08),transparent);box-shadow:0 0 14px var(--cert);vertical-align:middle}
+.cert-badge small{display:block;color:var(--muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.cert-shield{font-size:28px}
+@media(max-width:560px){.map-node{width:42%}.glass-bubble{width:72px;height:72px;font-size:30px}}
+@media(prefers-reduced-motion:reduce){.glass-bubble{transition:none}.map-node:hover .glass-bubble{transform:none}}

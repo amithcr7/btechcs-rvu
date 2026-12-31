@@ -489,7 +489,7 @@ check("lab counts per subject",
   JSON.stringify(labCounts));
 check("non-lab subjects keep lessons/quiz/references, labs hidden in content", ["linear-algebra","entrepreneurial-mindset","engineering-explorations","exploring-science","constitution-ethics","yoga-wellbeing"].every(id=>{const x=c2.subjects.find((y:any)=>y.id===id);return x&&x.modules.length===5&&x.quiz.length===8&&x.flashcards.length===8&&(!x.labs||x.labs.length===0)&&c2.references[id];})&&clientJs.includes("labSubjects")&&clientJs.includes("Required lab subjects only"));
 check("every lab aim steps expected viva", c2.labs.every((l:any)=>l.title&&l.aim&&l.steps.length>=3&&l.expected&&l.viva.length>=2));
-check("client labs page/menu/home", clientJs.includes("labsView")&&clientJs.includes("#/labs")&&clientJs.includes("Labs & Practicals"));
+check("client labs page/menu/home", clientJs.includes("labsView")&&clientJs.includes('"/labs"')&&clientJs.includes("Labs & Practicals"));
 const xpBefore=(await (await req("/api/me",{},cookieC)).json()).xp;
 res=await req("/api/labs/complete",{body:{labId:"data-structures:8",done:true}},cookieC);
 const labRes=await res.json();
@@ -508,7 +508,7 @@ check("client lab terminal UI", clientJs.includes("labDetailView")&&clientJs.inc
 check("every lab full program algorithm sample explanation", c2.labs.every((l:any)=>l.program&&l.program.split("\n").length>=18&&l.algorithm.length>=4&&l.sampleInput&&l.sampleOutput&&l.explanation.length>=3&&l.terminal.starter===l.program),
   JSON.stringify(c2.labs.filter((l:any)=>!l.program||l.program.split("\n").length<18).map((l:any)=>l.id)));
 check("DS stack full C program like example", (()=>{const st=c2.labs.find((l:any)=>l.id==="data-structures:3");return st.program.includes("#include <stdio.h>")&&st.program.includes("#define MAX")&&/overflow/i.test(st.program)&&/underflow/i.test(st.program);})());
-check("leetcode split screen left question right compiler", clientJs.includes("lab-split")&&clientJs.includes("lab-left")&&clientJs.includes("lab-right")&&clientJs.includes("Output Console")&&clientJs.includes("#/lab/"));
+check("leetcode split screen left question right compiler", clientJs.includes("lab-split")&&clientJs.includes("lab-left")&&clientJs.includes("lab-right")&&clientJs.includes("Output Console")&&clientJs.includes("/lab/"));
 check("references legal links 54 books", (()=>{const all=Object.values(c2.references).flatMap((r:any)=>[...r.textBooks,...r.referenceBooks]);const linked=all.filter((b:any)=>b.link);return all.length===54&&linked.length===51&&all.filter((b:any)=>b.linkType==="Free PDF").length===2&&linked.every((b:any)=>/^https?:\/\//.test(b.link)&&["Free PDF","Publisher","Library"].includes(b.linkType))&&!linked.some((b:any)=>/pdfdrive|oceanofpdf|z-lib|scribd|dokumen/i.test(b.link))&&clientJs.includes("Search in college library")&&clientJs.includes("Free PDF");})());
 check("references all subjects from syllabus PDF", c2.references&&SUBJECTS.every((x:any)=>c2.references[x.id]&&Array.isArray(c2.references[x.id].textBooks)&&Array.isArray(c2.references[x.id].referenceBooks))&&clientJs.includes("referencesView")&&clientJs.includes("Textbook References")&&clientJs.includes("Not listed in syllabus PDF"));
 const labCheckApi = async (labId:string, code:string) =>
@@ -586,7 +586,7 @@ check("admin CSV Role column marks Master ID row only",
   adminCsv.split("\r\n").filter((l:string)=>l.includes('"Master ID"')).length===1 &&
   adminCsv.split("\r\n").find((l:string)=>l.includes("amithp1529@gmail.com"))?.includes('"Master ID"') &&
   adminCsv.split("\r\n").find((l:string)=>l.includes("two@example.com"))?.includes('"Student"'));
-check("client admin page hidden unless isAdmin + search/sort/csv", clientJs.includes("adminView")&&clientJs.includes("ME?.user?.isAdmin")&&clientJs.includes("#/admin")&&clientJs.includes("adminSearch")&&clientJs.includes("data-sort")&&clientJs.includes("Export CSV"));
+check("client admin page hidden unless isAdmin + search/sort/csv", clientJs.includes("adminView")&&clientJs.includes("ME?.user?.isAdmin")&&clientJs.includes('"/admin"')&&clientJs.includes("adminSearch")&&clientJs.includes("data-sort")&&clientJs.includes("Export CSV"));
 check("client Master ID badge from server flag (drawer/header/profile/admin/leaderboard), no hardcoded owner email",
   clientJs.includes("👑 Master ID")&&clientJs.includes("masterBadge(ME.user.isMaster)")&&
   clientJs.includes("masterBadge(u.isMaster)")&&clientJs.includes("masterBadge(r.isMaster)")&&
@@ -994,7 +994,7 @@ check("after submitted reset, fresh scored pro start allowed",
   (await res.json()).scored === true);
 
 check("client hackathon UI: menu, route, rules, timer, practice label",
-  clientJs.includes("🏆 Hackathons") && clientJs.includes("#/hackathon") &&
+  clientJs.includes("🏆 Hackathons") && clientJs.includes('"/hackathon"') &&
   clientJs.includes('parts[0] === "hackathon"') && clientJs.includes("hackathonView") &&
   clientJs.includes("One scored try every week") &&
   clientJs.includes("Auto-submit when time finishes") &&
@@ -1062,6 +1062,28 @@ check("client mock/pyq honest question counts",
   clientJs.includes("One subject: 8 questions") && clientJs.includes("One subject: 6 questions"));
 check("client recovery regenerate asks password",
   clientJs.includes("regenPw") && clientJs.includes("Your password (to make a new recovery code)"));
+
+// --- 2026-12-31 same-as-Cyber-Sec updates ---
+const clientCss = await Bun.file(new URL("../client/styles.css", import.meta.url)).text();
+const clientHtml = await Bun.file(new URL("../client/index.html", import.meta.url)).text();
+check("clean URLs: no hash links, pathname routing, old hash converts",
+  !clientJs.includes('href="#/') && !clientHtml.includes('href="#/') &&
+  clientJs.includes("location.pathname") && clientJs.includes('location.hash.startsWith("#/")') &&
+  clientJs.includes("history.pushState") && clientJs.includes("popstate"));
+check("difficulty network signal bars present",
+  clientJs.includes("difficulty-signal") && clientJs.includes('difficultySignal("Beginner")') &&
+  clientJs.includes('difficultySignal("Advanced")') && clientCss.includes(".difficulty-signal"));
+check("glass bubble learning map with different glow + hover grow",
+  clientJs.includes("learningMapHtml") && clientJs.includes("glass-bubble") &&
+  clientJs.includes("GLOW_COLORS") && clientCss.includes(".map-node:hover .glass-bubble") &&
+  clientCss.includes("scale(1.22)"));
+check("simplified grouped hamburger menu",
+  clientJs.includes("drawer-group") && clientJs.includes('group("Learn"') &&
+  clientJs.includes('group("Practice"') && clientJs.includes('group("Compete"'));
+check("certificate badge visuals",
+  clientJs.includes("certBadge") && clientJs.includes("Hackathon certificate") && clientCss.includes(".cert-badge"));
+check("footer clearance so tutor does not cover content",
+  clientCss.includes("padding-bottom:96px"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

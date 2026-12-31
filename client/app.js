@@ -3,6 +3,40 @@ let CONTENT = null, ME = null, PUBLIC_META = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Owner account badge. The server decides master status (ADMIN_EMAILS) and
 // sends isMaster/role; the client only renders the badge from that flag.
+
+// --- Clean URLs + difficulty signal + glass bubbles (same as Cyber Sec Academy) ---
+function navigate(path){ if(location.pathname!==path) history.pushState({},"",path); route(); }
+const GLOW_COLORS=["#34d399","#5b8cff","#ff9a3d","#ff5c8a","#b388ff","#ffe45c","#22d3ee","#f87171","#2dd4bf","#a3e635"];
+const glowFor=(i)=>GLOW_COLORS[Math.abs(i)%GLOW_COLORS.length];
+function difficultySignal(level){
+  const map={Beginner:1,Easy:1,Foundation:1,Intermediate:2,Medium:2,Core:2,Advanced:3,Hard:3,Expert:3};
+  const filled=map[level]||1;
+  const color=filled===1?"#34d399":filled===2?"#fbbf24":"#f87171";
+  const bars=[12,20,30].map((h,i)=>`<rect x="${i*13}" y="${32-h}" width="9" height="${h}" rx="3" fill="${i<filled?color:"none"}" stroke="${i<filled?color:"#95a3bc"}" stroke-width="2"/>`).join("");
+  return `<span class="difficulty-signal" role="img" aria-label="Difficulty ${esc(level)}"><svg width="38" height="34" viewBox="0 0 38 34" aria-hidden="true">${bars}</svg><span>${esc(level)}</span></span>`;
+}
+function subjectLevel(s){
+  if(["linear-algebra","data-structures","operating-systems"].includes(s.id)) return "Advanced";
+  if(["dbms","digital-circuits"].includes(s.id)) return "Intermediate";
+  return "Beginner";
+}
+const moduleLevel=(i)=> i<2?"Beginner":i<4?"Intermediate":"Advanced";
+function certBadge(code,label,color){
+  return `<span class="cert-badge" style="--cert:${color}"><span class="cert-shield">🛡️</span><span><b>${esc(code)}</b><small>${esc(label)}</small></span></span>`;
+}
+function learningMapHtml(){
+  const nodes=(CONTENT.subjects||[]).map((s,i)=>{
+    const p=ME?subjectProgress(s):{done:0,total:s.modules?.length||5,pct:0};
+    const state=p.pct===100?"✅":p.done>0?"▶️":"🔓";
+    return `<a class="map-node" href="/subject/${s.id}" aria-label="${esc(s.name)} ${p.pct}% done">
+      <span class="glass-bubble" style="--glow:${glowFor(i)}">${s.icon}<span class="bubble-state">${state}</span></span>
+      <b>${esc(s.name)} →</b><small>${p.pct}% · ${p.done}/${p.total} modules</small>${difficultySignal(subjectLevel(s))}</a>`;
+  }).join("");
+  return `<section class="learning-map"><h2>🫧 Your Learning Map</h2>
+  <p class="muted">Ella subjects open — lock illa. Bubble mele cursor move maadi, doddadagutte. Click maadidre subject open aagutte.</p>
+  <div class="map-bubbles">${nodes}</div>
+  <p class="signal-legend">${difficultySignal("Beginner")} ${difficultySignal("Intermediate")} ${difficultySignal("Advanced")}</p></section>`;
+}
 const masterBadge = (isMaster) => isMaster ? ` <span class="pill master-pill">👑 Master ID</span>` : "";
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
@@ -115,14 +149,22 @@ drawer.addEventListener("click", (e) => { if (e.target.tagName === "A") openDraw
 
 function renderDrawer() {
   const account = ME ? [`<div class="drawer-account"><b>${esc(ME.user.name)}</b>${masterBadge(ME.user.isMaster)}${ME.user.isMaster ? `<br><span class="muted">Owner account — not a student account</span>` : ""}</div>`] : [];
-  const links = [...account, `<a href="#/">🏠 Home</a>`, `<a href="#/plan">🗓️ Study Plan</a>`,
-    `<a href="#/daily">⚡ Daily Challenge</a>`, `<a href="#/hackathon">🏆 Hackathons</a>`, `<a href="#/search">🔍 Search Lessons</a>`,
-    `<a href="#/videos">🎬 Video References</a>`, `<a href="#/mock">📄 Mock Test CIE+SEE</a>`, `<a href="#/pyq">📚 PYQ Papers + Practice</a>`,
-    `<a href="#/labs">🧪 Labs & Practicals</a>`, `<a href="#/coding">💻 Coding Practice</a>`, `<a href="#/formula">🧮 Formula Sheet & Notes PDF</a>`, `<a href="#/references">📖 Textbook References</a>`,
-    `<a href="#/badges">🏅 Badges</a>`, `<a href="#/profile">👤 Profile & Settings</a>`,
-    ...(ME?.user?.isAdmin ? [`<a href="#/admin">${ME.user.isMaster ? "👑 Master ID — Users" : "🛡️ Admin — Users"}</a>`] : []),
-    `<h3>Subjects</h3>`,
-    ...(CONTENT?.subjects || []).map((s) => `<a href="#/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)];
+  const group=(title,icon,links,open=false)=>`<details class="drawer-group" ${open?"open":""}><summary>${icon} ${title}</summary>${links.join("")}</details>`;
+  const links=[...account,
+    `<a href="/">🏠 Dashboard</a>`,
+    group("Learn","📚",[
+      `<a href="/plan">🗓️ Study Plan</a>`,`<a href="/search">🔍 Search Lessons</a>`,`<a href="/videos">🎬 Video References</a>`,
+      ...(CONTENT?.subjects||[]).map((s)=>`<a href="/subject/${s.id}">${s.icon} ${esc(s.name)}</a>`)],true),
+    group("Practice","🧪",[
+      `<a href="/labs">🧪 Labs & Practicals</a>`,`<a href="/coding">💻 Coding Practice</a>`,
+      `<a href="/formula">🧮 Formula Sheet & Notes PDF</a>`,`<a href="/references">📖 Textbook References</a>`]),
+    group("Compete","🏆",[
+      `<a href="/daily">⚡ Daily Challenge</a>`,`<a href="/mock">📄 Mock Test CIE+SEE</a>`,
+      `<a href="/pyq">📚 PYQ Papers + Practice</a>`,`<a href="/hackathon">🏆 Hackathons</a>`,`<a href="/badges">🏅 Badges</a>`]),
+    group("Account","👤",[
+      ...(ME?[` <a href="/profile">👤 Profile & Settings</a>`]:[`<a href="/login">🔐 Login</a>`,`<a href="/register">✨ Create account</a>`]),
+      ...(ME?.user?.isAdmin ? [`<a href="/admin">${ME.user.isMaster ? "👑 Master ID — Users" : "🛡️ Admin — Users"}</a>`] : [])]),
+  ];
   document.getElementById("drawerLinks").innerHTML = links.join("");
   const stats = document.getElementById("topStats");
   stats.textContent = ME ? `${ME.user.isMaster ? "👑 Master ID · " : ""}⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak` : "";
@@ -160,7 +202,7 @@ function authView(mode = "login") {
   <p><b>RV University B.Tech. (Hons.) CSE — Semester II Study Website</b></p>
   <p>Simple-English lessons for all ${CONTENT.subjects.length} Semester II subjects (6 main + alternate/shared). Learn step by step, earn XP and badges.</p>
   <p><span class="pill">CIE 70 (min 28)</span><span class="pill">SEE 30 (min 12)</span><span class="pill">Pass 40</span></p></section>
-  <div class="grid">${CONTENT.subjects.map((s) => `<div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3><p class="muted">${s.code} · ${s.credits} credits · 5 modules</p>${s.note?`<p><span class="pill">Alternate / Shared</span></p>`:""}<p>${esc(s.overview)}</p></div>`).join("")}</div>
+  <div class="grid">${CONTENT.subjects.map((s) => `<div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3><p class="muted">${s.code} · ${s.credits} credits · 5 modules</p><p>${difficultySignal(subjectLevel(s))}</p>${s.note?`<p><span class="pill">Alternate / Shared</span></p>`:""}<p>${esc(s.overview)}</p></div>`).join("")}</div>
   <div class="card" style="max-width:520px;margin:22px auto">
     <h2>${isReg ? "Create account" : mode === "reset" ? "Forgot password" : "Login"}</h2>
     <div id="authMsg"></div>
@@ -173,7 +215,7 @@ function authView(mode = "login") {
       ${isReg ? `<label>Study pace</label><select name="paceHours"><option value="1">1 hour a day</option><option value="2">2 hours a day</option><option value="3" selected>3+ hours a day</option></select>` : ""}
       <button class="btn" style="width:100%">${isReg ? "Register & Start" : mode === "reset" ? "Reset Password" : "Login"}</button>
     </form>
-    <p class="muted">${isReg ? `Already have account? <a href="#/login">Login</a>` : `New here? <a href="#/register">Create account</a> · <a href="#/reset">Forgot password?</a>`}</p>
+    <p class="muted">${isReg ? `Already have account? <a href="/login">Login</a>` : `New here? <a href="/register">Create account</a> · <a href="/reset">Forgot password?</a>`}</p>
   </div>`;
   document.getElementById("authForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -182,7 +224,7 @@ function authView(mode = "login") {
     try {
       if (mode === "reset") {
         const r = await post("/api/auth/reset", { email: fd.email, recoveryCode: fd.recoveryCode, newPassword: fd.password });
-        msg.innerHTML = `<div class="success">Password changed ✅<br>Your <b>new recovery code</b> is <code>${esc(r.recoveryCode)}</code><br>Save it safely. Now <a href="#/login">login</a>.</div>`;
+        msg.innerHTML = `<div class="success">Password changed ✅<br>Your <b>new recovery code</b> is <code>${esc(r.recoveryCode)}</code><br>Save it safely. Now <a href="/login">login</a>.</div>`;
         return;
       }
       const r = await post(isReg ? "/api/auth/register" : "/api/auth/login", fd);
@@ -194,7 +236,7 @@ function authView(mode = "login") {
           try {
             const r2 = await post("/api/auth/login/totp", { challengeToken: r.challengeToken, code: document.getElementById("totpCode").value });
             if (r2.recoveryCode) sessionStorage.setItem("recoveryCode", r2.recoveryCode);
-            await loadMe(); await loadContent(); location.hash = "#/"; route(); renderTutor();
+            await loadMe(); await loadContent(); navigate("/"); renderTutor();
           } catch (ex2) { document.getElementById("totpMsg").innerHTML = `<div class="error">${esc(ex2.message)}</div>`; }
         };
         return;
@@ -202,7 +244,7 @@ function authView(mode = "login") {
       if (isReg && r.recoveryCode) {
         sessionStorage.setItem("recoveryCode", r.recoveryCode);
       }
-      await loadMe(); await loadContent(); location.hash = "#/"; route(); renderTutor();
+      await loadMe(); await loadContent(); navigate("/"); renderTutor();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
 }
@@ -220,14 +262,14 @@ function verifyEmailView() {
   document.getElementById("verifyGo").onclick = async () => {
     try {
       ME = { ...ME, ...(await post("/api/auth/email/verify", { code: document.getElementById("verifyCode").value })) };
-      await loadContent(); renderDrawer(); location.hash = "#/"; route();
+      await loadContent(); renderDrawer(); navigate("/");
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
   document.getElementById("verifyResend").onclick = async () => {
     try { const r = await post("/api/auth/email/resend"); msg.innerHTML = `<div class="success">${esc(r.message)}</div>`; }
     catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
-  document.getElementById("verifyLogout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); location.hash = "#/login"; route(); };
+  document.getElementById("verifyLogout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); navigate("/login"); };
 }
 
 function homeView() {
@@ -241,27 +283,27 @@ function homeView() {
   <section class="hero"><h1>Hello, ${esc(ME.user.name)} 👋${masterBadge(ME.user.isMaster)}</h1>
   <p>Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak · ${totalDone}/${totalLessons()} lessons done</p>
   <div class="bar"><div style="width:${Math.round(totalDone / totalLessons() * 100)}%"></div></div>
-  ${next ? `<a class="btn" href="#/lesson/${next.m.id}">▶ Continue: ${esc(next.s.name)} — ${esc(next.m.title)}</a>` : `<p>🎉 All lessons finished. Great work!</p>`}
-  <a class="btn secondary" href="#/daily">⚡ Daily Challenge ${ME.dailyDone ? "(done today ✅)" : ""}</a>
-  <a class="btn secondary" href="#/plan">🗓️ Study Plan</a></section>
-  <h2>Your Subjects</h2>
+  ${next ? `<a class="btn" href="/lesson/${next.m.id}">▶ Continue: ${esc(next.s.name)} — ${esc(next.m.title)}</a>` : `<p>🎉 All lessons finished. Great work!</p>`}
+  <a class="btn secondary" href="/daily">⚡ Daily Challenge ${ME.dailyDone ? "(done today ✅)" : ""}</a>
+  <a class="btn secondary" href="/plan">🗓️ Study Plan</a></section>
+  ${learningMapHtml()}<h2>Your Subjects</h2>
   <div class="grid">${CONTENT.subjects.map((s) => { const p = subjectProgress(s); const q = ME.quizzes[s.id]; return `
     <div class="card"><div class="subject-icon">${s.icon}</div><h3>${esc(s.name)}</h3>
-    <p class="muted">${s.code} · ${s.credits} credits · L-T-P ${s.ltp}</p>${s.note?`<p><span class="pill">Alternate / Shared</span> <span class="muted">${esc(s.note)}</span></p>`:""}<p>${esc(s.overview)}</p>
+    <p class="muted">${s.code} · ${s.credits} credits · L-T-P ${s.ltp}</p><p>${difficultySignal(subjectLevel(s))}</p>${s.note?`<p><span class="pill">Alternate / Shared</span> <span class="muted">${esc(s.note)}</span></p>`:""}<p>${esc(s.overview)}</p>
     <div class="bar"><div style="width:${p.pct}%"></div></div>
     <p class="muted">${p.done}/${p.total} modules ${q ? `· Quiz best ${q.best}/${q.total}` : ""}</p>
-    <a class="btn" href="#/subject/${s.id}">Open Subject</a>
-    <a class="btn secondary" href="#/quiz/${s.id}">Quiz</a>
-    <a class="btn secondary" href="#/flashcards/${s.id}">Flashcards</a></div>`; }).join("")}
+    <a class="btn" href="/subject/${s.id}">Open Subject</a>
+    <a class="btn secondary" href="/quiz/${s.id}">Quiz</a>
+    <a class="btn secondary" href="/flashcards/${s.id}">Flashcards</a></div>`; }).join("")}
   </div>
   <h2 style="margin-top:28px">New Tools</h2><div class="grid">
-  <div class="card"><h3>🎬 Video References</h3><p>Free videos for main subjects with Watch-for notes, play in same screen.</p><a class="btn" href="#/videos">Watch</a></div>
-  <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="#/mock">Start Mock</a></div>
-  <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="#/pyq">Open PYQ</a></div>
-  <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).filter(id=>(CONTENT.labs||[]).some(l=>l.id===id)).length}/${(CONTENT.labs||[]).length} labs done. Required lab subjects only: DS, DBMS, OS, Digital. Aim, steps, output, viva. +30 XP each.</p><a class="btn" href="#/labs">Open Labs</a></div>
-  <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="#/coding">Practice</a></div>
-  <div class="card"><h3>🏆 Hackathons</h3><p>Weekly Hackathon (20 hard questions, 30 min) + Pro Hackathon (12 practical challenges). Score /1000, leaderboard, one scored try every week.</p><a class="btn" href="#/hackathon">Open Hackathons</a></div>
-  <div class="card"><h3>🧮 Formula Sheet + Subject Notes</h3><p>Linear Algebra formulas + separate notes PDF for each subject.</p><a class="btn" href="#/formula">Open</a></div></div>`;
+  <div class="card"><h3>🎬 Video References</h3><p>Free videos for main subjects with Watch-for notes, play in same screen.</p><a class="btn" href="/videos">Watch</a></div>
+  <div class="card"><h3>📄 Mock Test CIE+SEE</h3><p>Practice mock, 80% pass, fresh questions on retry. Not real previous papers.</p><a class="btn" href="/mock">Start Mock</a></div>
+  <div class="card"><h3>📚 PYQ Papers</h3><p>Real RVU previous papers (student archive) + PYQ-style practice, 80% pass.</p><a class="btn" href="/pyq">Open PYQ</a></div>
+  <div class="card"><h3>🧪 Labs & Practicals</h3><p>${(ME.labsDone||[]).filter(id=>(CONTENT.labs||[]).some(l=>l.id===id)).length}/${(CONTENT.labs||[]).length} labs done. Required lab subjects only: DS, DBMS, OS, Digital. Aim, steps, output, viva. +30 XP each.</p><a class="btn" href="/labs">Open Labs</a></div>
+  <div class="card"><h3>💻 Coding Practice</h3><p>Data Structures + SQL terminal challenges, +40 XP each.</p><a class="btn" href="/coding">Practice</a></div>
+  <div class="card"><h3>🏆 Hackathons</h3><p>Weekly Hackathon (20 hard questions, 30 min) + Pro Hackathon (12 practical challenges). Score /1000, leaderboard, one scored try every week.</p><a class="btn" href="/hackathon">Open Hackathons</a></div>
+  <div class="card"><h3>🧮 Formula Sheet + Subject Notes</h3><p>Linear Algebra formulas + separate notes PDF for each subject.</p><a class="btn" href="/formula">Open</a></div></div>`;
 }
 
 function subjectView(id) {
@@ -269,10 +311,10 @@ function subjectView(id) {
   if (!s) return notFound();
   wakeServer();
   const kwl = (ME.kwl && ME.kwl[s.id]) || { know: "", want: "", learned: "" };
-  app.innerHTML = `<p><a href="#/">← Home</a></p>
+  app.innerHTML = `<p><a href="/">← Home</a></p>
   <section class="hero" style="background:linear-gradient(135deg,${s.color},#7c3aed)"><h1>${s.icon} ${esc(s.name)}</h1>
-  <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
-  <a class="btn" href="#/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="#/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf" data-notes-download data-filename="btech-hons-rvu-${s.id}-notes.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
+  <p>${s.code} · ${s.credits} credits · L-T-P ${s.ltp} · CIE 70 + SEE 30 · Pass 40</p><p>${difficultySignal(subjectLevel(s))}</p>${s.note?`<p><span class="pill">Alternate / Shared</span> ${esc(s.note)}</p>`:""}<p>${esc(s.overview)}</p>
+  <a class="btn" href="/quiz/${s.id}">📝 Subject Quiz</a><a class="btn secondary" href="/flashcards/${s.id}">🃏 Flashcards</a><a class="btn good" href="/api/notes/${s.id}.pdf" data-notes-download data-filename="btech-hons-rvu-${s.id}-notes.pdf">⬇ Download ${esc(s.name)} Notes PDF</a>
   <p class="muted">Separate notes for this subject only: ${s.modules.length} modules${(CONTENT.labs||[]).some(l=>l.subjectId===s.id)?` + ${(CONTENT.labs||[]).filter(l=>l.subjectId===s.id).length} lab programs`:""} + textbook references${s.id==="linear-algebra"?" + formula sheet":""}.</p></section>
   <h2>📋 KWL Chart — ${esc(s.name)}</h2>
   <div class="card"><p class="muted">Fill <b>K</b> and <b>W</b> before starting this subject. Fill <b>L</b> after studying. Saved for your account only.</p>
@@ -286,12 +328,12 @@ function subjectView(id) {
   ${s.modules.map((m, i) => {
     const done = !!ME.progress[m.id];
     return `<div class="module-row"><div style="font-size:24px">${done ? "✅" : "▶️"}</div>
-    <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${done ? "Completed" : "Ready to learn"}</span></div>
-    <a class="btn" href="#/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
+    <div class="grow"><b>Module ${i + 1}: ${esc(m.title)}</b><br><span class="muted">${m.hours} hrs · ${done ? "Completed" : "Ready to learn"}</span><br>${difficultySignal(moduleLevel(i))}</div>
+    <a class="btn" href="/lesson/${m.id}">${done ? "Revise" : "Start"}</a></div>`;
   }).join("")}
   ${(s.labs&&s.labs.length)?`<h2>Lab Programs / Practicals</h2>
   <div class="card"><p class="muted">Exact list from shared syllabus PDF. Open a lab for left question + right compiler, full program, sample output and viva.</p><ol>${s.labs.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
-  <a class="btn" href="#/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`:""}
+  <a class="btn" href="/labs/${s.id}">🧪 Open ${esc(s.name)} Labs</a></div>`:""}
   <h2>📖 Textbook References</h2>
   <div class="card"><p class="muted">Exactly as listed in the shared syllabus PDF. Legal links only — Free PDF / Publisher / Library.</p>${referencesHtml(s)}</div>`;
   document.getElementById("kwlSave").onclick = async () => {
@@ -317,9 +359,9 @@ function lessonView(id) {
   const done = !!ME.progress[m.id];
   const next = s.modules[i + 1];
   const isMaths = s.id === "linear-algebra" && (m.mathsPractice || []).length > 0;
-  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p>
+  app.innerHTML = `<p><a href="/subject/${s.id}">← ${esc(s.name)}</a></p>
   <h1>${s.icon} Module ${i + 1}: ${esc(m.title)}</h1>
-  <p><span class="pill">${m.hours} hours</span><span class="pill">${done ? "✅ Completed" : "Not completed yet"}</span></p>
+  <p>${difficultySignal(moduleLevel(i))} <span class="pill">${m.hours} hours</span><span class="pill">${done ? "✅ Completed" : "Not completed yet"}</span></p>
   ${isMaths
     ? `<div class="card"><h3>📌 Short Notes</h3><p>${esc(m.summary)}</p><p class="muted">Maths = short notes + more practice questions. Try each question first, then tap Show solution.</p></div>`
     : `<div class="card"><h3>📌 In Simple Words</h3><p>${esc(m.summary)}</p>
@@ -333,14 +375,14 @@ function lessonView(id) {
   ${isMaths
     ? `<h2>✏️ Practice Questions — Easy / Medium / Hard</h2>
   <p class="muted">9 questions for this module. Solve on paper first. Then tap Show solution to check step by step.</p>
-  ${["Easy", "Medium", "Hard"].map((level) => `<h3>${level} Questions</h3>` + m.mathsPractice.filter((q) => q.level === level).map((q, n) => `<div class="card" style="margin:10px 0"><span class="pill">${level} ${n + 1}</span><p><b>${esc(q.q)}</b></p><details><summary>Show solution</summary><pre class="lab-io" style="white-space:pre-wrap">${esc(q.solution)}</pre></details></div>`).join("")).join("")}`
+  ${["Easy", "Medium", "Hard"].map((level) => `<h3>${level} Questions</h3>` + m.mathsPractice.filter((q) => q.level === level).map((q, n) => `<div class="card" style="margin:10px 0">${difficultySignal(level)} <span class="pill">${level} ${n + 1}</span><p><b>${esc(q.q)}</b></p><details><summary>Show solution</summary><pre class="lab-io" style="white-space:pre-wrap">${esc(q.solution)}</pre></details></div>`).join("")).join("")}`
     : `<h2>🛠️ Hands-On Practice</h2>
   ${m.practice.map((p, n) => `<label class="step"><input type="checkbox"><span><b>Step ${n + 1}:</b> ${esc(p.step)}<br><span class="expected">Expected: ${esc(p.expected)}</span></span></label>`).join("")}
   <h2>❓ Check Your Understanding</h2>
   ${m.questions.map((q) => `<details><summary>${esc(q.q)}</summary><p class="muted">Hint: ${esc(q.hint)}</p><p><b>Answer:</b> ${esc(q.a)}</p></details>`).join("")}`}
   <div id="lessonMsg"></div>
   <button class="btn good" id="completeBtn">${done ? "✅ Completed (tap to undo)" : "Mark Complete (+50 XP)"}</button>
-  ${next ? `<a class="btn secondary" href="#/lesson/${next.id}">Next Module →</a>` : `<a class="btn secondary" href="#/quiz/${s.id}">Take Subject Quiz →</a>`}`;
+  ${next ? `<a class="btn secondary" href="/lesson/${next.id}">Next Module →</a>` : `<a class="btn secondary" href="/quiz/${s.id}">Take Subject Quiz →</a>`}`;
   document.getElementById("completeBtn").onclick = async () => {
     try { ME = { ...ME, ...(await post("/api/progress", { lessonId: m.id, done: !done })) }; renderDrawer(); route(); }
     catch (e) { document.getElementById("lessonMsg").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
@@ -363,8 +405,8 @@ function quizView(id) {
   const s = CONTENT.subjects.find((x) => x.id === id);
   if (!s) return notFound();
   const answers = new Array(s.quiz.length).fill(null);
-  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>📝 ${esc(s.name)} Hard Quiz</h1>
-  <p class="muted">Hard Quiz — application and calculation questions. Take your time. ${s.quiz.length} questions. Best score is saved. +10 XP for every new best-score point.</p><div id="quizBox"></div>
+  app.innerHTML = `<p><a href="/subject/${s.id}">← ${esc(s.name)}</a></p><h1>📝 ${esc(s.name)} Hard Quiz</h1>
+  <p>${difficultySignal("Advanced")}</p><p class="muted">Hard Quiz — application and calculation questions. Take your time. ${s.quiz.length} questions. Best score is saved. +10 XP for every new best-score point.</p><div id="quizBox"></div>
   <button class="btn" id="submitQuiz">Submit Quiz</button><div id="quizMsg"></div>`;
   const box = document.getElementById("quizBox");
   function draw(results) {
@@ -388,7 +430,7 @@ function flashcardsView(id) {
   const s = CONTENT.subjects.find((x) => x.id === id);
   if (!s) return notFound();
   let idx = 0, flipped = false;
-  app.innerHTML = `<p><a href="#/subject/${s.id}">← ${esc(s.name)}</a></p><h1>🃏 ${esc(s.name)} Flashcards</h1>
+  app.innerHTML = `<p><a href="/subject/${s.id}">← ${esc(s.name)}</a></p><h1>🃏 ${esc(s.name)} Flashcards</h1>
   <p class="muted">Tap card to flip. Say the answer in your mind first.</p><div id="fc"></div>
   <button class="btn secondary" id="fcPrev">← Previous</button><button class="btn" id="fcNext">Next →</button>
   <button class="btn secondary" id="fcShuffle">🔀 Shuffle</button>`;
@@ -440,14 +482,14 @@ function searchView() {
     const hits = CONTENT.subjects.flatMap((s) => s.modules.map((m, i) => ({ s, m, i })))
       .filter(({ s, m }) => !term || (s.name + " " + m.title + " " + m.summary + " " + m.concepts.map((c) => c.term).join(" ")).toLowerCase().includes(term));
     results.innerHTML = hits.length ? hits.map(({ s, m, i }) => {
-      return `<div class="module-row"><div>${s.icon}</div><div class="grow"><b>${esc(m.title)}</b><br><span class="muted">${esc(s.name)} · Module ${i + 1}</span></div><a class="btn" href="#/lesson/${m.id}">Open</a></div>`;
+      return `<div class="module-row"><div>${s.icon}</div><div class="grow"><b>${esc(m.title)}</b><br><span class="muted">${esc(s.name)} · Module ${i + 1}</span></div><a class="btn" href="/lesson/${m.id}">Open</a></div>`;
     }).join("") : `<p class="muted">No lesson found. Try a shorter word.</p>`;
   }
   input.oninput = draw; draw(); input.focus();
 }
 
 function badgesView() {
-  app.innerHTML = `<h1>🏅 Badges</h1><p class="muted">Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak</p>
+  app.innerHTML = `<h1>🏅 Badges</h1><p>${certBadge("BTech","Course completion","#38bdf8")} ${certBadge("HACK","Hackathon certificate","#f59e0b")} ${certBadge("PRO","Pro Hackathon","#a78bfa")}</p><p class="muted">Level ${level(ME.xp)} · ⭐ ${ME.xp} XP · 🔥 ${ME.streak} day streak</p>
   <div class="badge-grid">${badges().map(([icon, name, how, earned]) => `<div class="badge ${earned ? "" : "locked"}"><div class="icon">${icon}</div><b>${name}</b><br><span class="muted">${how}</span><br>${earned ? "✅ Earned" : "🔒 Locked"}</div>`).join("")}</div>`;
 }
 
@@ -522,7 +564,7 @@ function profileView() {
       msg.innerHTML = `<div class="success">2FA is OFF.</div>`; profileView();
     } catch (ex) { msg.innerHTML = `<div class="error">${esc(ex.message)}</div>`; }
   };
-  document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); location.hash = "#/login"; route(); };
+  document.getElementById("logout").onclick = async () => { await post("/api/auth/logout"); ME = null; CONTENT = PUBLIC_META; renderDrawer(); navigate("/login"); };
 }
 
 
@@ -553,7 +595,7 @@ function mockView(){
     ${q.options.map((o,oi)=>`<button class="option ${answers[qi]===oi?"selected":""} ${results?(results[qi].answer===oi?"correct":answers[qi]===oi?"wrong":""):""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
     ${results?`<p>${results[qi].correct?"✅ Correct":"❌ Wrong"} — ${esc(results[qi].explain||"")}</p>`:""}</div>`).join("")
     +(questions.length&&!results?`<button class="btn good" id="mockSubmit">Submit Mock</button>`:"")
-    +(results?`<button class="btn" onclick="location.hash='#/mock';route()">Retry — Fresh Questions</button>`:"");
+    +(results?`<button class="btn" onclick="navigate('/mock')">Retry — Fresh Questions</button>`:"");
     document.querySelectorAll("#mockBox .option").forEach(b=>b.onclick=()=>{if(!results){answers[+b.dataset.q]=+b.dataset.o;drawMock()}});
     const sub=document.getElementById("mockSubmit");
     if(sub)sub.onclick=async()=>{
@@ -587,7 +629,7 @@ function pyqView(){
     ${q.options.map((o,oi)=>`<button class="option ${answers[qi]===oi?"selected":""} ${results?(results[qi].answer===oi?"correct":answers[qi]===oi?"wrong":""):""}" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}. ${esc(o)}</button>`).join("")}
     ${results?`<p>${results[qi].correct?"✅ Correct":"❌ Wrong"} — ${esc(results[qi].explain||"")}</p>`:""}</div>`).join("")
     +(questions.length&&!results?`<button class="btn good" id="pyqSubmit">Submit PYQ Practice</button>`:"")
-    +(results?`<button class="btn" onclick="location.hash='#/pyq';route()">Retry — Fresh Questions</button>`:"");
+    +(results?`<button class="btn" onclick="navigate('/pyq')">Retry — Fresh Questions</button>`:"");
     document.querySelectorAll("#pyqBox .option").forEach(b=>b.onclick=()=>{if(!results){answers[+b.dataset.q]=+b.dataset.o;drawPyq()}});
     const sub=document.getElementById("pyqSubmit");
     if(sub)sub.onclick=async()=>{
@@ -620,15 +662,15 @@ function labsView(subjectId){
   const shown=subjectId?labs.filter(l=>l.subjectId===subjectId):labs;
   app.innerHTML=`<h1>🧪 Labs & Practicals</h1>
   <p class="muted">Required lab subjects only: Data Structures, DBMS, Operating Systems, Digital Circuits. Exact lab list from shared RVU Semester II syllabus PDF. All open, no lock. Open a lab: <b>left side question, right side compiler</b> (like LeetCode). Full program given — change or add at least 2 real code lines with your test values/logic (comments do not count), keep task values correct, Run / Check. Steps AND output/values are checked. Pass = complete +30 XP once. <b>${done.size}/${labs.length} done</b></p>
-  <p><a class="btn ${!subjectId?"":"secondary"}" href="#/labs">All Lab Subjects (${labs.length})</a>
-  ${labSubjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="#/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
+  <p><a class="btn ${!subjectId?"":"secondary"}" href="/labs">All Lab Subjects (${labs.length})</a>
+  ${labSubjects.map(s=>`<a class="btn ${subjectId===s.id?"":"secondary"}" href="/labs/${s.id}">${s.icon} ${esc(s.name)} (${labs.filter(l=>l.subjectId===s.id).length})</a>`).join("")}</p>
   ${labSubjects.filter(s=>!subjectId||s.id===subjectId).map(s=>`
     <h2>${s.icon} ${esc(s.name)} <span class="muted">(${s.code} · ${labs.filter(l=>l.subjectId===s.id).length} labs)</span></h2>
     <div class="grid">${shown.filter(l=>l.subjectId===s.id).map(l=>`<div class="card">
-      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.language||"")}</span> ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
+      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.language||"")}</span> ${difficultySignal(moduleLevel((l.number||1)-1))} ${done.has(l.id)?'<span class="pill">✅ Completed</span>':''}
       <h3>${esc(l.title)}</h3>
       <p class="muted">Aim, algorithm, full program, sample input/output, viva + compiler.</p>
-      <a class="btn good" href="#/lab/${esc(l.id)}">▶ Open Lab — Question + Compiler</a>
+      <a class="btn good" href="/lab/${esc(l.id)}">▶ Open Lab — Question + Compiler</a>
     </div>`).join("")}</div>`).join("")}`;
 }
 function labDetailView(id){
@@ -636,11 +678,11 @@ function labDetailView(id){
   const done=(ME.labsDone||[]).includes(l.id);
   const labs=CONTENT.labs||[]; const idx=labs.findIndex(x=>x.id===id);
   const prev=labs[idx-1], next=labs[idx+1];
-  app.innerHTML=`<p><a href="#/labs/${esc(l.subjectId)}">← ${esc(l.subjectName)} Labs</a>
-  ${prev?` · <a href="#/lab/${esc(prev.id)}">← Prev Lab</a>`:""} ${next?` · <a href="#/lab/${esc(next.id)}">Next Lab →</a>`:""}</p>
+  app.innerHTML=`<p><a href="/labs/${esc(l.subjectId)}">← ${esc(l.subjectName)} Labs</a>
+  ${prev?` · <a href="/lab/${esc(prev.id)}">← Prev Lab</a>`:""} ${next?` · <a href="/lab/${esc(next.id)}">Next Lab →</a>`:""}</p>
   <div class="lab-split">
     <section class="lab-left card">
-      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.subjectName)} ${esc(l.code)}</span> ${done?'<span class="pill">✅ Completed</span>':''}
+      <span class="pill">${esc(l.kind)} ${l.number}</span> <span class="pill">${esc(l.subjectName)} ${esc(l.code)}</span> ${difficultySignal(moduleLevel((l.number||1)-1))} ${done?'<span class="pill">✅ Completed</span>':''}
       <h1 class="lab-title">${esc(l.title)}</h1>
       <h3>🎯 Aim / Question</h3><p>${esc(l.aim)}</p>
       <p><b>Task:</b> ${esc(l.terminal.task)}</p>
@@ -697,11 +739,11 @@ Steps AND output/values are checked. Code is not run on a real server.</pre>
 function codingView(){
   const list=CONTENT.coding||[];
   app.innerHTML=`<h1>💻 Coding Practice Terminal</h1><p class="muted">Code steps AND output are checked. Wrong values will not pass, and comments do not count. +40 XP per challenge, once.</p>
-  <div class="grid">${list.map(c=>`<div class="card"><span class="pill">${esc(c.track)}</span><h3>${esc(c.title)} ${(ME.codeDone||[]).includes(c.id)?"✅":""}</h3><p>${esc(c.task)}</p><a class="btn" href="#/coding/${c.id}">Open Terminal</a></div>`).join("")}</div>`;
+  <div class="grid">${list.map(c=>`<div class="card"><span class="pill">${esc(c.track)}</span> ${difficultySignal("Intermediate")}<h3>${esc(c.title)} ${(ME.codeDone||[]).includes(c.id)?"✅":""}</h3><p>${esc(c.task)}</p><a class="btn" href="/coding/${c.id}">Open Terminal</a></div>`).join("")}</div>`;
 }
 function codingOneView(id){
   const c=(CONTENT.coding||[]).find(x=>x.id===id); if(!c)return notFound();
-  app.innerHTML=`<p><a href="#/coding">← Coding Practice</a></p><h1>💻 ${esc(c.title)}</h1>
+  app.innerHTML=`<p><a href="/coding">← Coding Practice</a></p><h1>💻 ${esc(c.title)}</h1>
   <div class="card"><span class="pill">${esc(c.track)}</span><p><b>Task:</b> ${esc(c.task)}</p>
   <details><summary>💡 Hint (step by step)</summary><p>${esc(c.hint)}</p></details>
   <p class="muted">Expected output: <code>${esc(c.expected)}</code></p>
@@ -763,7 +805,7 @@ function renderTutor(){
 
 function adminView(){
   if(!ME?.user?.isAdmin){
-    app.innerHTML=`<div class="card"><h2>🛡️ Admin access only</h2><p class="muted">This page is only for the admin login.</p><a class="btn" href="#/">Go Home</a></div>`;
+    app.innerHTML=`<div class="card"><h2>🛡️ Admin access only</h2><p class="muted">This page is only for the admin login.</p><a class="btn" href="/">Go Home</a></div>`;
     return;
   }
   app.innerHTML=`<h1>${ME.user.isMaster ? "👑 Master ID" : "🛡️ Admin"} — Registered Users</h1><p class="muted">Loading users...</p>`;
@@ -851,7 +893,7 @@ function adminView(){
     };
     draw();
   }).catch((e)=>{
-    app.innerHTML=`<div class="error">Could not load admin users. ${esc(e.message)}</div><a class="btn" href="#/">Go Home</a>`;
+    app.innerHTML=`<div class="error">Could not load admin users. ${esc(e.message)}</div><a class="btn" href="/">Go Home</a>`;
   });
 }
 
@@ -895,7 +937,7 @@ async function hackathonView() {
     const stateLine = st.inProgress ? `<p class="error">⏳ Your scored attempt is in progress. Timer keeps running even if you leave this page. Resume now!</p>`
       : st.scoredDone ? `<p class="success">✅ Scored attempt done this week: <b>${st.score}/1000</b> (${st.correct} correct). Practice try after that does not change score, XP or leaderboard.</p>`
       : `<p>One scored try every week. New hackathon every Monday 00:00 IST.</p>`;
-    return `<div class="card" style="margin:12px 0"><h2>${title}</h2>${lines}${stateLine}
+    return `<div class="card" style="margin:12px 0"><h2>${title}</h2><p>${difficultySignal(mode==="pro"?"Advanced":"Intermediate")} ${certBadge(mode==="pro"?"PRO":"WEEKLY","Hackathon certificate",mode==="pro"?"#a78bfa":"#f59e0b")}</p>${lines}${stateLine}
     <p class="muted">Your best score (all weeks): <b>${st.bestScore}/1000</b></p>${extra}
     <button class="btn good" id="hackStart-${mode}">${btn}</button><div id="hackMsg-${mode}"></div></div>`;
   };
@@ -1113,11 +1155,14 @@ function drawHackResults(r) {
   document.getElementById("hackBack").onclick = () => hackathonView();
 }
 
-function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="#/">Go Home</a></div>`; }
+function notFound() { app.innerHTML = `<div class="card"><h2>Page not found</h2><a class="btn" href="/">Go Home</a></div>`; }
 
 function route() {
-  const hash = location.hash || "#/";
-  const parts = hash.replace(/^#\//, "").split("/");
+  if (location.hash.startsWith("#/")) {
+    const clean = location.hash.slice(1) || "/";
+    history.replaceState({}, "", clean);
+  }
+  const parts = location.pathname.replace(/^\//, "").split("/").filter(Boolean).map(decodeURIComponent);
   clearHackTimer();
   window.scrollTo(0, 0);
   if (!ME) {
@@ -1160,7 +1205,14 @@ async function loadContent() {
   try { CONTENT = await api("/api/content"); } catch { CONTENT = PUBLIC_META; }
   renderDrawer();
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("popstate", route);
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+  const url = new URL(a.href, location.origin);
+  if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  e.preventDefault(); openDrawer(false); navigate(url.pathname);
+});
 (async () => {
   PUBLIC_META = await api("/api/public-meta");
   CONTENT = PUBLIC_META;
